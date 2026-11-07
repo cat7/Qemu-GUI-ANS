@@ -16,6 +16,7 @@ class FakeQMP:
         self.keyswitch = keyswitch
         self.status = status
         self.resets = 0
+        self.keys: list = []
         self.commands: list = []
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()
@@ -61,5 +62,8 @@ class FakeQMP:
             return {"return": {}}
         if cmd == "system_reset":
             self.resets += 1
+            return {"return": {}}
+        if cmd == "send-key":
+            self.keys.append([k["data"] for k in args["keys"]])
             return {"return": {}}
         return {"error": {"class": "CommandNotFound", "desc": cmd}}

@@ -137,6 +137,16 @@ class Argv(unittest.TestCase):
         self.assertIn("No ROM chosen for the Rage 128 Pro.", model.start_blockers(m))
         self.assertEqual(model.Machine.from_json(m.to_json()).video, "rage128pro")
 
+    def test_clock_from_1904(self):
+        m = aix_machine()
+        argv = command.build_argv(m, QD, MD, "darwin", qmp=47001, lcd=48001)
+        self.assertNotIn("rtc-epoch", argv[argv.index("-M") + 1])
+        m.clock = "mac"
+        argv = command.build_argv(m, QD, MD, "darwin", qmp=47001, lcd=48001)
+        self.assertIn("rtc-epoch=mac", argv[argv.index("-M") + 1])
+        self.assertEqual(model.Machine.from_json(m.to_json()).clock, "mac")
+        self.assertEqual(model.Machine.from_dict({}).clock, "unix")
+
     def test_built_in_video_by_default(self):
         argv = command.build_argv(aix_machine(), QD, MD, "darwin", qmp=47001, lcd=48001)
         self.assertNotIn("onboard-video=off", argv[argv.index("-M") + 1])

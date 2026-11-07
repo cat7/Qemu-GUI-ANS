@@ -40,6 +40,8 @@ Beside it:
   (`qom-set /machine keyswitch`); either way the machine keeps the new
   position for its next start. A key turned by other means shows here too;
 - Reset, the front reset button (`system_reset`).
+- Ctrl+Alt+Del, sent to the machine's keyboard (`send-key`), for Windows
+  NT's logon on a Mac keyboard without a forward-delete key.
 
 Each machine has its own pair of local ports (QMP from 47000, LCD from
 48000, the next free one if taken), so the command shown is the one that
@@ -54,6 +56,8 @@ runs.
   pairs of DIMMs of at most 64 MB).
 - Keyswitch at power-on (`keyswitch=`), power supplies (1 or 2,
   `power-supplies=`).
+- Clock: counted from 1970 for AIX (the default) or from 1904 for Mac OS
+  and Windows NT (`rtc-epoch=mac`). The wrong one shows a date decades off.
 - NVRAM (`nvram=`): each machine's own 8 KB `nvram.bin`, blank when the
   machine is first saved; "Reset NVRAM" clears it. With a blank NVRAM Open
   Firmware's console is the screen and the ADB keyboard; with the key at

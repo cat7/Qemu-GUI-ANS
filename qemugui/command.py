@@ -94,6 +94,8 @@ def machine_option(m: Machine, machine_dir: str, platform: str) -> str:
         parts.append(f"nvram={qopt(_path(m.nvram.strip(), machine_dir, platform))}")
     if m.power_supplies != 1:
         parts.append(f"power-supplies={m.power_supplies}")
+    if m.clock == "mac":
+        parts.append("rtc-epoch=mac")
     if m.video == "rage128pro":
         parts.append("onboard-video=off")
     parts.append(f"lcd={LCD_CHARDEV}")

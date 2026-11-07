@@ -33,6 +33,8 @@ KEY_TIP = ("Where the front key is when the machine is switched on. Unlocked is 
            "machine runs, in the main window.")
 NVRAM_TIP = ("Open Firmware's settings (boot device, console, its environment). Kept in this "
              "file between runs; empty = blank at every start and nothing saved.")
+CLOCK_TIP = ("The date and time the machine keeps. AIX counts it from 1970, Mac OS and Windows NT "
+             "from 1904; the wrong one shows a date decades off.")
 PSU_TIP = "The 700 has a second power-supply bay. Firmware and AIX read how many are fitted."
 SWAP_TIP = "Swap the Option and Command keys, for a PC keyboard."
 SERIAL_TIP = ("A telnet server on this computer (127.0.0.1) for the port: connect with "
@@ -291,6 +293,15 @@ class MachineEditor(tk.Toplevel):
                      values=[str(x) for x in model.POWER_SUPPLIES]).grid(row=r, column=1,
                                                                        sticky="w", pady=4)
         r += 1
+        cl = ttk.Label(f, text="Clock:")
+        cl.grid(row=r, column=0, sticky="w", pady=4)
+        ToolTip(cl, CLOCK_TIP)
+        self.clock_var = tk.StringVar()
+        ccb = ttk.Combobox(f, textvariable=self.clock_var, state="readonly", width=30,
+                           values=[model.CLOCK_LABELS[c] for c in model.CLOCKS])
+        ccb.grid(row=r, column=1, sticky="w", pady=4)
+        ToolTip(ccb, CLOCK_TIP)
+        r += 1
         nl = ttk.Label(f, text="NVRAM file:")
         nl.grid(row=r, column=0, sticky="w", pady=4)
         ToolTip(nl, NVRAM_TIP)
@@ -495,6 +506,7 @@ class MachineEditor(tk.Toplevel):
         self.key_var.set(model.KEYSWITCH_LABELS.get(m.keyswitch,
                                                     model.KEYSWITCH_LABELS[model.KEYSWITCH_DEFAULT]))
         self.psu_var.set(str(m.power_supplies))
+        self.clock_var.set(model.CLOCK_LABELS.get(m.clock, model.CLOCK_LABELS[model.CLOCK_DEFAULT]))
         self.nvram_var.set(m.nvram)
         self.display_var.set(m.display)
         self.swap_var.set(m.swap_opt_cmd)
@@ -532,6 +544,7 @@ class MachineEditor(tk.Toplevel):
             m.power_supplies = int(self.psu_var.get())
         except ValueError:
             m.power_supplies = 1
+        m.clock = model.clock_by_label(self.clock_var.get())
         m.nvram = self.nvram_var.get().strip()
         m.display = self.display_var.get()
         m.swap_opt_cmd = self.swap_var.get()

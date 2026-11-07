@@ -79,6 +79,12 @@ def reset(port: int) -> None:
     execute(port, "system_reset")
 
 
+def ctrl_alt_del(port: int) -> None:
+    """Ctrl+Alt+Del on the keyboard, for Windows NT's logon."""
+    execute(port, "send-key", {"keys": [{"type": "qcode", "data": k}
+                                        for k in ("ctrl", "alt", "delete")]})
+
+
 STATUS_LABELS = {"running": "Running", "paused": "Paused", "shutdown": "Shut down",
                  "prelaunch": "Starting", "inmigrate": "Starting", "internal-error": "Stopped (error)",
                  "guest-panicked": "Stopped (panic)"}

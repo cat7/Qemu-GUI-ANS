@@ -42,6 +42,10 @@ class Control(unittest.TestCase):
         qmp.reset(self.q.port)
         self.assertEqual(self.q.resets, 1)
 
+    def test_ctrl_alt_del(self):
+        qmp.ctrl_alt_del(self.q.port)
+        self.assertEqual(self.q.keys, [["ctrl", "alt", "delete"]])
+
     def test_paused(self):
         self.q.status = "paused"
         self.assertEqual(qmp.status_label(qmp.status(self.q.port)["status"]), "Paused")

@@ -321,6 +321,22 @@ def default_display(platform: str = paths.HOST_PLATFORM) -> str:
     return displays_for_host(platform)[0]
 
 
+# ---------------------------------------------------------------- clock
+
+# The Cuda clock counts seconds; AIX counts them from 1970, Mac OS and
+# Windows NT from 1904 (QEMU's ans700 rtc-epoch=unix|mac).
+CLOCKS = ("unix", "mac")
+CLOCK_LABELS = {"unix": "From 1970 (AIX)", "mac": "From 1904 (Mac OS, Windows NT)"}
+CLOCK_DEFAULT = "unix"
+
+
+def clock_by_label(label: str) -> str:
+    for k, v in CLOCK_LABELS.items():
+        if v == label:
+            return k
+    return CLOCK_DEFAULT
+
+
 # ---------------------------------------------------------------- video card
 
 # "54m30": the built-in Cirrus only (AIX). "rage128pro": an ATI Rage 128 Pro
@@ -385,6 +401,7 @@ class Machine:
     nvram: str = NVRAM_NAME          # relative = in the machine's folder; "" = not kept
     keyswitch: str = KEYSWITCH_DEFAULT
     power_supplies: int = 1
+    clock: str = CLOCK_DEFAULT
     display: str = "cocoa"
     swap_opt_cmd: bool = False       # cocoa only
     video: str = VIDEO_DEFAULT
@@ -406,6 +423,7 @@ class Machine:
             "nvram": self.nvram,
             "keyswitch": self.keyswitch,
             "power_supplies": self.power_supplies,
+            "clock": self.clock,
             "display": self.display,
             "swap_opt_cmd": self.swap_opt_cmd,
             "video": self.video,
@@ -438,6 +456,7 @@ class Machine:
             nvram=str(d.get("nvram", NVRAM_NAME) or ""),
             keyswitch=str(d.get("keyswitch", KEYSWITCH_DEFAULT)),
             power_supplies=psu,
+            clock=str(d.get("clock") or CLOCK_DEFAULT),
             display=str(d.get("display") or default_display()),
             swap_opt_cmd=bool(d.get("swap_opt_cmd", False)),
             video=str(d.get("video") or VIDEO_DEFAULT),
@@ -536,6 +555,8 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
         errors.append(f"'{m.keyswitch}' is not a keyswitch position.")
     if m.power_supplies not in POWER_SUPPLIES:
         errors.append("The Network Server has one or two power supplies.")
+    if m.clock not in CLOCKS:
+        errors.append(f"'{m.clock}' is not a clock setting.")
     if m.display not in ("cocoa", "sdl", "gtk", "none"):
         errors.append(f"'{m.display}' is not a display setting.")
     elif m.display == "cocoa" and platform != "darwin":

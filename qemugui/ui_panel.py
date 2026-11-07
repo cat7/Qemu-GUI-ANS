@@ -1,4 +1,5 @@
-"""The front panel: the four-line LCD, the keyswitch and the reset button,
+"""The front panel: the four-line LCD, the keyswitch, the reset button and
+Ctrl+Alt+Del,
 with the machine's state beside them.
 
 The LCD text comes from the emulator's LCD socket (lcd.LcdClient); the
@@ -152,6 +153,8 @@ class FrontPanel(ttk.LabelFrame):
             self.key_buttons.append(rb)
         self.reset_button = ttk.Button(side, text="Reset", command=self._reset)
         self.reset_button.grid(row=5, column=0, sticky="w", pady=(10, 0))
+        self.cad_button = ttk.Button(side, text="Ctrl+Alt+Del", command=self._ctrl_alt_del)
+        self.cad_button.grid(row=6, column=0, sticky="w", pady=(4, 0))
         self.note = ttk.Label(self, text="", foreground=GREY)
         self.note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
@@ -208,6 +211,14 @@ class FrontPanel(ttk.LabelFrame):
         except qmp.QMPError as e:
             messagebox.showerror("Reset", str(e), parent=self)
 
+    def _ctrl_alt_del(self):
+        if self.qmp_port is None or not self.running():
+            return
+        try:
+            qmp.ctrl_alt_del(self.qmp_port)
+        except qmp.QMPError as e:
+            messagebox.showerror("Ctrl+Alt+Del", str(e), parent=self)
+
     # ---- drawing
     def _show_state(self):
         res = self.poller.result()
@@ -227,6 +238,7 @@ class FrontPanel(ttk.LabelFrame):
         self.state_label.config(text=text)
         self.note.config(text=note)
         self.reset_button.state(["!disabled"] if res is not None else ["disabled"])
+        self.cad_button.state(["!disabled"] if res is not None else ["disabled"])
         for rb in self.key_buttons:
             rb.state(["!disabled"] if self.name else ["disabled"])
 
