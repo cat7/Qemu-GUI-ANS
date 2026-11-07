@@ -168,6 +168,15 @@ def scsi_args(s, machine_dir: str, platform: str) -> list:
             "-device", f"scsi-hd,drive={did},bus={s.bus},scsi-id={s.id}"]
 
 
+def floppy_args(m: Machine, machine_dir: str, platform: str) -> list:
+    """The internal floppy drive (Grand Central's SWIM3)."""
+    if not m.floppy:
+        return []
+    name = qopt(_path(m.floppy, machine_dir, platform))
+    return ["-drive", f"if=none,id=fd0,file={name},format=raw",
+            "-global", "swim3.drive=fd0"]
+
+
 def video_args(m: Machine, qemu_dir: str, platform: str) -> list:
     """The Rage 128 Pro, with the PCI id its ROM carries: Open Firmware runs
     a card's FCode only when the two match."""
@@ -209,6 +218,7 @@ def build_argv(m: Machine, qemu_dir: str, machine_dir: str,
     for s in sorted(m.scsi, key=lambda x: (order.get(x.bus, 9), x.id)):
         if s.file and s.bus in order:
             argv += scsi_args(s, machine_dir, platform)
+    argv += floppy_args(m, machine_dir, platform)
     argv += qmp_args(qmp if qmp is not None else qmp_port(m))
     argv += split_extra_args(m.extra_args, platform)
     return argv

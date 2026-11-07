@@ -4,6 +4,7 @@ display is there, the windows themselves."""
 from __future__ import annotations
 
 import os
+import gc
 import sys
 import tempfile
 import time
@@ -119,6 +120,8 @@ def _tk_available() -> bool:
         import tkinter as tk
         r = tk.Tk()
         r.destroy()
+        del r
+        gc.collect()
         return True
     except Exception:
         return False
@@ -166,6 +169,8 @@ class Windows(unittest.TestCase):
     def tearDown(self):
         self.ui.start_in_terminal, self.ui.start_machine = self.saved
         self.w.destroy()
+        del self.w
+        gc.collect()
         self.lcd.close()
         self.qmp.close()
         paths.use_install_dir(None)

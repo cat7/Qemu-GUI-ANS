@@ -10,6 +10,7 @@ Runs from the folder that holds qemu-system-ppc; machines live in a
 from __future__ import annotations
 
 import argparse
+import gc
 import sys
 from pathlib import Path
 
@@ -59,6 +60,9 @@ def main(argv=None, report_problem=None) -> int:
     settings_file = paths.settings_path()
     app = MainWindow(paths.Settings.load(settings_file), settings_file)
     app.mainloop()
+    # Free the Tcl interpreter here: a collection on a worker thread aborts.
+    del app
+    gc.collect()
     return 0
 
 

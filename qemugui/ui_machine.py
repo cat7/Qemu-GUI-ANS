@@ -22,6 +22,7 @@ KIND_BY_LABEL = {v: k for k, v in KIND_LABELS.items()}
 IMAGE_TYPES = [("Disks and CDs", "*.img *.dsk *.qcow2 *.iso *.cdr *.toast *.raw"),
                ("Every file", "*")]
 ROM_TYPES = [("ROM files", "*.rom *.ROM *.bin"), ("Every file", "*")]
+FLOPPY_TYPES = [("Floppy images", "*.img *.ima *.dsk *.flp"), ("Every file", "*")]
 NVRAM_TYPES = [("NVRAM files", "*.bin *.img"), ("Every file", "*")]
 
 GREY = "gray"
@@ -406,6 +407,15 @@ class MachineEditor(tk.Toplevel):
             ttk.Label(table, text=model.SCSI_SELF_LABEL, foreground=GREY).grid(
                 row=len(model.SCSI_IDS), column=2, columnspan=3, sticky="w", padx=2, pady=1)
             r += 1
+        self._heading(f, r, "Floppy drive", pady=(8, 2))
+        r += 1
+        self.floppy_var = tk.StringVar()
+        FilePicker(f, self.floppy_var, FLOPPY_TYPES, width=40,
+                   fallback=self.machine_folder).grid(row=r, column=0, sticky="ew", padx=4)
+        r += 1
+        ttk.Label(f, text="A 1.44 MB image, such as the Windows NT boot floppy. Empty: no disk "
+                          "in the drive.", foreground=GREY).grid(row=r, column=0, sticky="w", padx=4)
+        r += 1
         ttk.Label(f, text="CDs are read-only. AIX installs from the Install CD with the key at "
                           "Service and a blank NVRAM (CD on internal bus 0, ID 0; the disk "
                           "on ID 2). Mac OS starts from a Mac OS CD on internal bus 0 or 1.", foreground=GREY, wraplength=EDITOR_WIDTH - 60,
@@ -516,6 +526,7 @@ class MachineEditor(tk.Toplevel):
         self._video_changed()
         for row in self.drive_rows:
             row.set(m.scsi_at(row.bus, row.sid))
+        self.floppy_var.set(m.floppy)
         for i, row in enumerate(self.serial_rows):
             row.set(m.serial[i] if i < len(m.serial) else model.default_serials()[i])
         self.net_mode_cb.config(
@@ -551,6 +562,7 @@ class MachineEditor(tk.Toplevel):
         m.video = model.video_by_label(self.video_var.get())
         m.video_rom = self.video_rom_var.get().strip()
         m.scsi = [d for d in (row.get() for row in self.drive_rows) if d]
+        m.floppy = self.floppy_var.get().strip()
         m.serial = [row.get(model.SERIAL_DEFAULT_PORTS[i]) for i, row in enumerate(self.serial_rows)]
         mode = model.network_mode_by_label(self.net_mode.get())
         ifname = self.ifname_var.get().strip() if mode in model.NETWORK_MODES_WITH_IFNAME else ""

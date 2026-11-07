@@ -137,6 +137,17 @@ class Argv(unittest.TestCase):
         self.assertIn("No ROM chosen for the Rage 128 Pro.", model.start_blockers(m))
         self.assertEqual(model.Machine.from_json(m.to_json()).video, "rage128pro")
 
+    def test_floppy(self):
+        m = aix_machine()
+        argv = command.build_argv(m, QD, MD, "darwin", qmp=47001, lcd=48001)
+        self.assertNotIn("swim3.drive=fd0", argv)
+        m.floppy = "/x/boot-floppy.img"
+        argv = command.build_argv(m, QD, MD, "darwin", qmp=47001, lcd=48001)
+        i = argv.index("swim3.drive=fd0")
+        self.assertEqual(argv[i - 3:i + 1], ["-drive", "if=none,id=fd0,file=/x/boot-floppy.img,format=raw",
+                                             "-global", "swim3.drive=fd0"])
+        self.assertEqual(model.Machine.from_json(m.to_json()).floppy, "/x/boot-floppy.img")
+
     def test_clock_from_1904(self):
         m = aix_machine()
         argv = command.build_argv(m, QD, MD, "darwin", qmp=47001, lcd=48001)

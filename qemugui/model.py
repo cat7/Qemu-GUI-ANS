@@ -408,6 +408,7 @@ class Machine:
     video_rom: str = ""              # the card's ROM, for rage128pro
     network: Network = field(default_factory=Network)
     scsi: list = field(default_factory=list)
+    floppy: str = ""                 # image in the internal floppy drive
     serial: list = field(default_factory=default_serials)
     extra_args: str = ""
     notes: str = ""
@@ -430,6 +431,7 @@ class Machine:
             "video_rom": self.video_rom,
             "network": self.network.to_dict(),
             "scsi": [d.to_dict() for d in sorted(self.scsi, key=lambda s: (order.get(s.bus, 9), s.id))],
+            "floppy": self.floppy,
             "serial": [s.to_dict() for s in self.serial],
             "extra_args": self.extra_args,
             "notes": self.notes,
@@ -463,6 +465,7 @@ class Machine:
             video_rom=str(d.get("video_rom", "") or ""),
             network=Network.from_dict(d.get("network")),
             scsi=[s for s in (ScsiDrive.from_dict(x) for x in d.get("scsi") or []) if s],
+            floppy=str(d.get("floppy", "") or ""),
             serial=ports,
             extra_args=str(d.get("extra_args", "")),
             notes=str(d.get("notes", "")),
@@ -498,7 +501,7 @@ class Machine:
         return None
 
     def image_paths(self) -> list:
-        return [s.file for s in self.scsi if s.file]
+        return [s.file for s in self.scsi if s.file] + ([self.floppy] if self.floppy else [])
 
 
 def new_machine(name: str) -> Machine:
@@ -651,6 +654,12 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
             if not p.is_file():
                 b = scsi_bus(s.bus)
                 warnings.append(f"{b.label if b else s.bus} ID {s.id}: {s.file} is not there.")
+    if m.floppy:
+        p = Path(m.floppy).expanduser()
+        if not p.is_absolute() and machine_dir is not None:
+            p = Path(machine_dir) / p
+        if p.is_absolute() and not p.is_file():
+            warnings.append(f"Floppy: {m.floppy} is not there.")
     return errors, warnings
 
 
@@ -828,4 +837,5 @@ def _repoint_images(m: Machine, moved: list) -> None:
 
     for s in m.scsi:
         s.file = fixed(s.file)
+    m.floppy = fixed(m.floppy)
     m.nvram = fixed(m.nvram)
