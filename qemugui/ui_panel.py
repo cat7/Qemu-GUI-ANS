@@ -153,10 +153,11 @@ class FrontPanel(ttk.LabelFrame):
             self.key_buttons.append(rb)
         self.reset_button = ttk.Button(side, text="Reset", command=self._reset)
         self.reset_button.grid(row=5, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(side, text="Windows NT:").grid(row=6, column=0, sticky="w", pady=(12, 0))
         self.cad_button = ttk.Button(side, text="Ctrl+Alt+Del", command=self._ctrl_alt_del)
-        self.cad_button.grid(row=6, column=0, sticky="w", pady=(4, 0))
+        self.cad_button.grid(row=7, column=0, sticky="w", pady=(2, 0))
         self.type_button = ttk.Button(side, text="Type OF commands", command=self._type)
-        self.type_button.grid(row=7, column=0, sticky="w", pady=(4, 0))
+        self.type_button.grid(row=8, column=0, sticky="w", pady=(4, 0))
         self.of_commands = ""
         self._typing: threading.Thread | None = None
         self._type_error: str | None = None
