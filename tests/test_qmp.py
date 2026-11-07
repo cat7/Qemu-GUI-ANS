@@ -42,6 +42,19 @@ class Control(unittest.TestCase):
         qmp.reset(self.q.port)
         self.assertEqual(self.q.resets, 1)
 
+    def test_type_text(self):
+        qmp.type_text(self.q.port, "load fd:,\\boot.of\nA", char_delay=0, line_pause=0)
+        self.assertEqual(self.q.keys[:5], [["l"], ["o"], ["a"], ["d"], ["spc"]])
+        self.assertIn(["shift", "semicolon"], self.q.keys)
+        self.assertIn(["backslash"], self.q.keys)
+        self.assertEqual(self.q.keys[-2:], [["shift", "a"], ["ret"]])
+        self.assertEqual(self.q.keys.count(["ret"]), 2)
+
+    def test_type_text_refuses_untypeable(self):
+        with self.assertRaises(qmp.QMPError):
+            qmp.type_text(self.q.port, "é", char_delay=0, line_pause=0)
+        self.assertEqual(self.q.keys, [])
+
     def test_ctrl_alt_del(self):
         qmp.ctrl_alt_del(self.q.port)
         self.assertEqual(self.q.keys, [["ctrl", "alt", "delete"]])

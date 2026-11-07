@@ -79,6 +79,53 @@ def reset(port: int) -> None:
     execute(port, "system_reset")
 
 
+# US keyboard: character -> (QEMU key code, shift held)
+_PLAIN = {" ": "spc", ",": "comma", ".": "dot", "/": "slash", "\\": "backslash",
+          "-": "minus", "=": "equal", ";": "semicolon", "'": "apostrophe",
+          "[": "bracket_left", "]": "bracket_right", "`": "grave_accent", "\n": "ret"}
+_SHIFTED = {"?": "slash", ":": "semicolon", '"': "apostrophe", "!": "1", "@": "2", "#": "3",
+            "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+            "_": "minus", "+": "equal", "<": "comma", ">": "dot", "{": "bracket_left",
+            "}": "bracket_right", "|": "backslash", "~": "grave_accent"}
+
+
+def key_for(ch: str):
+    """(key code, shift) for one character, or None if it cannot be typed."""
+    if "a" <= ch <= "z" or "0" <= ch <= "9":
+        return ch, False
+    if "A" <= ch <= "Z":
+        return ch.lower(), True
+    if ch in _PLAIN:
+        return _PLAIN[ch], False
+    if ch in _SHIFTED:
+        return _SHIFTED[ch], True
+    return None
+
+
+def type_text(port: int, text: str, char_delay: float = 0.12, line_pause: float = 6.0,
+              stop=None) -> None:
+    """Type *text* on the machine's keyboard, Return after each line, then wait
+    *line_pause* seconds so the firmware finishes the line. *stop()* ends it early."""
+    import time
+    lines = [ln.rstrip() for ln in text.replace("\r", "").split("\n")]
+    lines = [ln for ln in lines if ln.strip()]
+    for ln in lines:
+        bad = [c for c in ln if key_for(c) is None]
+        if bad:
+            raise QMPError(f"Cannot type {''.join(sorted(set(bad)))!r}.")
+    for i, ln in enumerate(lines):
+        for ch in ln + "\n":
+            if stop and stop():
+                return
+            code, shift = key_for(ch)
+            keys = ([{"type": "qcode", "data": "shift"}] if shift else []) + \
+                   [{"type": "qcode", "data": code}]
+            execute(port, "send-key", {"keys": keys})
+            time.sleep(char_delay)
+        if i + 1 < len(lines):
+            time.sleep(line_pause)
+
+
 def ctrl_alt_del(port: int) -> None:
     """Ctrl+Alt+Del on the keyboard, for Windows NT's logon."""
     execute(port, "send-key", {"keys": [{"type": "qcode", "data": k}

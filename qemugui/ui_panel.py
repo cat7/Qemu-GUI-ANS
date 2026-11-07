@@ -155,6 +155,11 @@ class FrontPanel(ttk.LabelFrame):
         self.reset_button.grid(row=5, column=0, sticky="w", pady=(10, 0))
         self.cad_button = ttk.Button(side, text="Ctrl+Alt+Del", command=self._ctrl_alt_del)
         self.cad_button.grid(row=6, column=0, sticky="w", pady=(4, 0))
+        self.type_button = ttk.Button(side, text="Type OF commands", command=self._type)
+        self.type_button.grid(row=7, column=0, sticky="w", pady=(4, 0))
+        self.of_commands = ""
+        self._typing: threading.Thread | None = None
+        self._type_error: str | None = None
         self.note = ttk.Label(self, text="", foreground=GREY)
         self.note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
@@ -171,7 +176,9 @@ class FrontPanel(ttk.LabelFrame):
 
     # ---- which machine
     def set_machine(self, name: str | None, keyswitch: str = model.KEYSWITCH_DEFAULT,
-                    qmp_port: int | None = None, lcd_port: int | None = None) -> None:
+                    qmp_port: int | None = None, lcd_port: int | None = None,
+                    of_commands: str = "") -> None:
+        self.of_commands = of_commands
         if name != self.name:
             self._version = -1
         self.name = name
@@ -219,6 +226,24 @@ class FrontPanel(ttk.LabelFrame):
         except qmp.QMPError as e:
             messagebox.showerror("Ctrl+Alt+Del", str(e), parent=self)
 
+    def _type(self):
+        if self.qmp_port is None or not self.running() or self.typing():
+            return
+        port, text = self.qmp_port, self.of_commands
+        self._type_error = None
+
+        def work():
+            try:
+                qmp.type_text(port, text, stop=lambda: not self.winfo_exists())
+            except (qmp.QMPError, tk.TclError) as e:
+                self._type_error = str(e)
+        self._typing = threading.Thread(target=work, daemon=True, name="of-typing")
+        self._typing.start()
+        self._show_state()
+
+    def typing(self) -> bool:
+        return self._typing is not None and self._typing.is_alive()
+
     # ---- drawing
     def _show_state(self):
         res = self.poller.result()
@@ -239,6 +264,14 @@ class FrontPanel(ttk.LabelFrame):
         self.note.config(text=note)
         self.reset_button.state(["!disabled"] if res is not None else ["disabled"])
         self.cad_button.state(["!disabled"] if res is not None else ["disabled"])
+        can_type = res is not None and bool(self.of_commands.strip()) and not self.typing()
+        self.type_button.state(["!disabled"] if can_type else ["disabled"])
+        if self.typing():
+            note = "Typing at the Open Firmware prompt…"
+            self.note.config(text=note)
+        elif self._type_error:
+            err, self._type_error = self._type_error, None
+            messagebox.showerror("Type OF commands", err, parent=self)
         for rb in self.key_buttons:
             rb.state(["!disabled"] if self.name else ["disabled"])
 
