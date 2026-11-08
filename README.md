@@ -40,12 +40,14 @@ Beside it:
   (`qom-set /machine keyswitch`); either way the machine keeps the new
   position for its next start. A key turned by other means shows here too;
 - Reset, the front reset button (`system_reset`).
-- Ctrl+Alt+Del, sent to the machine's keyboard (`send-key`), for Windows
-  NT's logon on a Mac keyboard without a forward-delete key.
-- Type OF commands: types the machine's "Typed at the Open Firmware prompt"
-  lines (Advanced tab) through the keyboard at the `ok` prompt, pausing after
-  each. Presets fill in the Windows NT boot floppy's `setup.of`, `boot.of`
-  and `bootdisk.of`.
+
+Under the LCD, for Windows NT:
+
+- Ctrl+Alt+Del, sent to the machine's keyboard (`send-key`), for NT's logon
+  on a Mac keyboard without a forward-delete key.
+- Configure firmware, Install from CD, Start NT: type the commands that run
+  the NT boot floppy's `setup.of`, `boot.of` and `bootdisk.of` at the
+  Open Firmware prompt, through the keyboard, pausing after each line.
 
 Each machine has its own pair of local ports (QMP from 47000, LCD from
 48000, the next free one if taken), so the command shown is the one that

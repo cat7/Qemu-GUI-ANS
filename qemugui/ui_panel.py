@@ -1,6 +1,7 @@
-"""The front panel: the four-line LCD, the keyswitch, the reset button and
-Ctrl+Alt+Del,
-with the machine's state beside them.
+"""The front panel: the four-line LCD, the keyswitch and the reset button,
+with the machine's state beside them, and below them the Windows NT buttons
+(Ctrl+Alt+Del, and the boot floppy's scripts typed at the Open Firmware
+prompt).
 
 The LCD text comes from the emulator's LCD socket (lcd.LcdClient); the
 state and the key position from its QMP connection, asked every second on a
@@ -153,16 +154,20 @@ class FrontPanel(ttk.LabelFrame):
             self.key_buttons.append(rb)
         self.reset_button = ttk.Button(side, text="Reset", command=self._reset)
         self.reset_button.grid(row=5, column=0, sticky="w", pady=(10, 0))
-        ttk.Label(side, text="Windows NT:").grid(row=6, column=0, sticky="w", pady=(12, 0))
-        self.cad_button = ttk.Button(side, text="Ctrl+Alt+Del", command=self._ctrl_alt_del)
-        self.cad_button.grid(row=7, column=0, sticky="w", pady=(2, 0))
-        self.type_button = ttk.Button(side, text="Type OF commands", command=self._type)
-        self.type_button.grid(row=8, column=0, sticky="w", pady=(4, 0))
-        self.of_commands = ""
         self._typing: threading.Thread | None = None
         self._type_error: str | None = None
         self.note = ttk.Label(self, text="", foreground=GREY)
         self.note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        nt = ttk.Frame(self)
+        nt.grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Label(nt, text="Windows NT:").grid(row=0, column=0, columnspan=3, sticky="w")
+        self.cad_button = ttk.Button(nt, text="Ctrl+Alt+Del", command=self._ctrl_alt_del)
+        self.cad_button.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        self.type_buttons = []
+        for i, (label, text) in enumerate(model.NT_OF_COMMANDS.items()):
+            b = ttk.Button(nt, text=label, command=lambda t=text: self._type(t))
+            b.grid(row=2, column=i, sticky="w", padx=(0 if i == 0 else 4, 0), pady=(4, 0))
+            self.type_buttons.append(b)
 
         self.name: str | None = None
         self.record_key = model.KEYSWITCH_DEFAULT
@@ -177,9 +182,7 @@ class FrontPanel(ttk.LabelFrame):
 
     # ---- which machine
     def set_machine(self, name: str | None, keyswitch: str = model.KEYSWITCH_DEFAULT,
-                    qmp_port: int | None = None, lcd_port: int | None = None,
-                    of_commands: str = "") -> None:
-        self.of_commands = of_commands
+                    qmp_port: int | None = None, lcd_port: int | None = None) -> None:
         if name != self.name:
             self._version = -1
         self.name = name
@@ -227,10 +230,11 @@ class FrontPanel(ttk.LabelFrame):
         except qmp.QMPError as e:
             messagebox.showerror("Ctrl+Alt+Del", str(e), parent=self)
 
-    def _type(self):
+    def _type(self, text: str):
+        """Types ``text`` at the Open Firmware prompt, a line at a time."""
         if self.qmp_port is None or not self.running() or self.typing():
             return
-        port, text = self.qmp_port, self.of_commands
+        port = self.qmp_port
         self._type_error = None
 
         def work():
@@ -265,14 +269,15 @@ class FrontPanel(ttk.LabelFrame):
         self.note.config(text=note)
         self.reset_button.state(["!disabled"] if res is not None else ["disabled"])
         self.cad_button.state(["!disabled"] if res is not None else ["disabled"])
-        can_type = res is not None and bool(self.of_commands.strip()) and not self.typing()
-        self.type_button.state(["!disabled"] if can_type else ["disabled"])
+        can_type = res is not None and not self.typing()
+        for b in self.type_buttons:
+            b.state(["!disabled"] if can_type else ["disabled"])
         if self.typing():
             note = "Typing at the Open Firmware prompt…"
             self.note.config(text=note)
         elif self._type_error:
             err, self._type_error = self._type_error, None
-            messagebox.showerror("Type OF commands", err, parent=self)
+            messagebox.showerror("Windows NT", err, parent=self)
         for rb in self.key_buttons:
             rb.state(["!disabled"] if self.name else ["disabled"])
 

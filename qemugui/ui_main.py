@@ -349,7 +349,7 @@ class MainWindow(tk.Tk):
         except Exception as e:      # never let one bad record blank the window
             text = f"({e})"
         self._set_text(self.command_line, text)
-        self.panel.set_machine(m.name, m.keyswitch, qmp, lcd, m.of_commands)
+        self.panel.set_machine(m.name, m.keyswitch, qmp, lcd)
         self._show_notes(m.name, m.notes)
         self._refresh_run_status(m)
         self._refresh_log(m.name, force=True)

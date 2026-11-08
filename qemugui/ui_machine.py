@@ -507,28 +507,6 @@ class MachineEditor(tk.Toplevel):
         ttk.Entry(f, textvariable=self.extra_var, width=70).grid(row=1, column=0, sticky="ew")
         ttk.Label(f, text="Added at the end, e.g. -monitor stdio",
                   foreground=GREY).grid(row=2, column=0, sticky="w", pady=(4, 0))
-        self._heading(f, 3, "Typed at the Open Firmware prompt", pady=(14, 4))
-        self.of_text = tk.Text(f, height=4, width=70, wrap="none")
-        self.of_text.grid(row=4, column=0, sticky="ew")
-        bar = ttk.Frame(f)
-        bar.grid(row=5, column=0, sticky="w", pady=(4, 0))
-        ttk.Label(bar, text="Fill in:").pack(side="left")
-        self.of_preset = tk.StringVar()
-        pcb = ttk.Combobox(bar, textvariable=self.of_preset, state="readonly", width=40,
-                           values=list(model.OF_PRESETS))
-        pcb.pack(side="left", padx=4)
-        pcb.bind("<<ComboboxSelected>>", self._of_preset_chosen)
-        ttk.Label(f, text="The front panel's “Type OF commands” sends these lines through the "
-                          "keyboard at the ok prompt, waiting a few seconds after each. The "
-                          "Windows NT lines run the scripts on the NT boot floppy.",
-                  foreground=GREY, wraplength=EDITOR_WIDTH - 60, justify="left").grid(
-            row=6, column=0, sticky="w", pady=(4, 0))
-
-    def _of_preset_chosen(self, _e=None):
-        text = model.OF_PRESETS.get(self.of_preset.get())
-        if text is not None:
-            self.of_text.delete("1.0", "end")
-            self.of_text.insert("1.0", text)
 
     # ---------------- load / collect
     def load(self, m: Machine):
@@ -563,9 +541,6 @@ class MachineEditor(tk.Toplevel):
             gp.set(r.guest_port)
         self._net_mode_changed()
         self.extra_var.set(m.extra_args)
-        self.of_text.delete("1.0", "end")
-        self.of_text.insert("1.0", m.of_commands)
-        self.of_preset.set("")
 
     def collect(self) -> Machine:
         m = self.machine.copy()
@@ -596,7 +571,6 @@ class MachineEditor(tk.Toplevel):
         m.network = Network(mode, self.mac_var.get().strip(), ifname,
                             [r for r in fwd if not r.empty])
         m.extra_args = self.extra_var.get().strip()
-        m.of_commands = self.of_text.get("1.0", "end").strip()
         return m
 
     # ---------------- actions

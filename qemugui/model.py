@@ -339,12 +339,12 @@ def clock_by_label(label: str) -> str:
 
 # ---------------------------------------------------------------- Open Firmware typing
 
-# Lines the front panel's "Type" button sends through the keyboard at the
-# Open Firmware prompt. The Windows NT ones run the boot floppy's scripts.
-OF_PRESETS = {
-    "Windows NT: configure the firmware (once)": "load fd:,\\setup.of\nload-base loadsize eval",
-    "Windows NT: install from the CD": "load fd:,\\boot.of\nload-base loadsize eval",
-    "Windows NT: start": "load fd:,\\bootdisk.of\nload-base loadsize eval",
+# The front panel's Windows NT buttons: label -> lines typed at the Open
+# Firmware prompt, running the boot floppy's scripts.
+NT_OF_COMMANDS = {
+    "Configure firmware": "load fd:,\\setup.of\nload-base loadsize eval",
+    "Install from CD": "load fd:,\\boot.of\nload-base loadsize eval",
+    "Start NT": "load fd:,\\bootdisk.of\nload-base loadsize eval",
 }
 
 
@@ -422,7 +422,6 @@ class Machine:
     floppy: str = ""                 # image in the internal floppy drive
     serial: list = field(default_factory=default_serials)
     extra_args: str = ""
-    of_commands: str = ""            # typed at the OF prompt on request
     notes: str = ""
 
     def to_dict(self) -> dict:
@@ -446,7 +445,6 @@ class Machine:
             "floppy": self.floppy,
             "serial": [s.to_dict() for s in self.serial],
             "extra_args": self.extra_args,
-            "of_commands": self.of_commands,
             "notes": self.notes,
         }
 
@@ -481,7 +479,6 @@ class Machine:
             floppy=str(d.get("floppy", "") or ""),
             serial=ports,
             extra_args=str(d.get("extra_args", "")),
-            of_commands=str(d.get("of_commands", "") or ""),
             notes=str(d.get("notes", "")),
         )
 
