@@ -80,7 +80,10 @@ runs.
   The AIX install that is known to work: Install CD at internal bus 0 ID 0,
   disk at ID 2, key at Service, blank NVRAM. Mac OS 8.5 starts from its CD
   on internal bus 0 or 1 (ROM 2.0, Rage 128 Pro). New blank disks are made with
-  `qemu-img`.
+  `qemu-img`. A new disk "for Windows NT" is raw and comes partitioned: a
+  32 MB FAT16 system partition at sector 4096 and, after it, a FAT16
+  partition NT installs into (at most 2 GB; the rest of a larger disk stays
+  free). NT starts from internal bus 1 ID 0, where the dialog puts it.
 - Serial ports A and B (the ESCC): a telnet server on a local port each
   (4555 and 4556 by default; `telnet 127.0.0.1 PORT`), or off. AIX's
   serial console is on port B; Open Firmware's on port A once its console

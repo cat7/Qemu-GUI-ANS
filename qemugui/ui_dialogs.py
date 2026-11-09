@@ -9,13 +9,18 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, messagebox, simpledialog
 
-from . import model, paths
+from . import arcdisk, model, paths
 
 APP_TITLE = "Qemu-system-ppc ANS GUI"
 
 # (label, qemu-img size). The Network Server shipped with 2 GB and 4 GB drives.
 DISK_SIZES = (("1 GB", "1G"), ("2 GB", "2G"), ("4 GB", "4G"), ("9 GB", "9G"))
 DEFAULT_DISK_SIZE = "2 GB"
+
+# What the new disk is for. A Windows NT disk is raw and comes partitioned
+# (arcdisk); NT boots it from Internal bus 1, ID 0.
+DISK_USES = ("Empty (AIX, Mac OS)", "Windows NT (partitioned)")
+NT_PLACE = ("scsi.2", 0)
 
 class ToolTip:
     """A short explanation that appears while the pointer rests on a widget."""
@@ -135,6 +140,13 @@ class CreateDiskDialog(simpledialog.Dialog):
 
     def body(self, master):
         r = 0
+        ttk.Label(master, text="For:").grid(row=r, column=0, sticky="w", padx=4, pady=3)
+        self.use_var = tk.StringVar(value=DISK_USES[0])
+        ucb = ttk.Combobox(master, textvariable=self.use_var, values=DISK_USES,
+                           state="readonly", width=24)
+        ucb.grid(row=r, column=1, sticky="w", padx=4)
+        ucb.bind("<<ComboboxSelected>>", self._use_chosen)
+        r += 1
         ttk.Label(master, text="Name:").grid(row=r, column=0, sticky="w", padx=4, pady=3)
         self.name_var = tk.StringVar(value="hard disk")
         ttk.Entry(master, textvariable=self.name_var, width=30).grid(
@@ -147,8 +159,9 @@ class CreateDiskDialog(simpledialog.Dialog):
         r += 1
         ttk.Label(master, text="Format:").grid(row=r, column=0, sticky="w", padx=4, pady=3)
         self.fmt_var = tk.StringVar(value="raw")
-        ttk.Combobox(master, textvariable=self.fmt_var, values=model.FORMATS, state="readonly",
-                     width=10).grid(row=r, column=1, sticky="w", padx=4)
+        self.fmt_box = ttk.Combobox(master, textvariable=self.fmt_var, values=model.FORMATS,
+                                    state="readonly", width=10)
+        self.fmt_box.grid(row=r, column=1, sticky="w", padx=4)
         r += 1
         ttk.Label(master, text="Put it in:").grid(row=r, column=0, sticky="w", padx=4, pady=3)
         self.choices: list = [("Nowhere", None)]
@@ -163,10 +176,36 @@ class CreateDiskDialog(simpledialog.Dialog):
         ttk.Combobox(master, textvariable=self.place_var, values=[c[0] for c in self.choices],
                      state="readonly", width=34).grid(row=r, column=1, sticky="w", padx=4)
         r += 1
+        self.use_note = ttk.Label(master, text="", foreground="gray", wraplength=360,
+                                  justify="left")
+        self.use_note.grid(row=r, column=0, columnspan=2, sticky="w", padx=4, pady=(6, 0))
+        r += 1
         if not self.qemu_img.is_file():
             ttk.Label(master, text=f"{self.qemu_img.name} is missing.", foreground="#a00").grid(
                 row=r, column=0, columnspan=2, sticky="w", padx=4, pady=(8, 2))
         return None
+
+    def _nt(self) -> bool:
+        return self.use_var.get() == DISK_USES[1]
+
+    def _use_chosen(self, _e=None):
+        if self._nt():
+            self.fmt_var.set("raw")
+            self.fmt_box.state(["disabled"])
+            if self.name_var.get() == "hard disk":
+                self.name_var.set("nt disk")
+            nt = next((label for label, place in self.choices if place == NT_PLACE), None)
+            if nt:
+                self.place_var.set(nt)
+            self.use_note.config(text="A 32 MB system partition, then the partition NT installs "
+                                      "into (at most 2 GB). In Setup, pick the large partition "
+                                      "and keep its FAT file system; do not delete or create "
+                                      "partitions. NT starts from Internal bus 1, ID 0.")
+        else:
+            self.fmt_box.state(["!disabled"])
+            if self.name_var.get() == "nt disk":
+                self.name_var.set("hard disk")
+            self.use_note.config(text="")
 
     def validate(self):
         target, why = model.check_new_image_path(self.machine_dir, self.name_var.get(),
@@ -174,16 +213,35 @@ class CreateDiskDialog(simpledialog.Dialog):
         if why:
             messagebox.showerror("New hard disk", why, parent=self)
             return False
-        if not self.qemu_img.is_file():
+        if self._nt():
+            try:
+                arcdisk.partitions(self._size_bytes())
+            except arcdisk.ArcDiskError as e:
+                messagebox.showerror("New hard disk", str(e), parent=self)
+                return False
+        elif not self.qemu_img.is_file():
             messagebox.showerror("New hard disk", f"{self.qemu_img.name} is missing.", parent=self)
             return False
         self.target = target
         return True
 
+    def _size_bytes(self) -> int:
+        return int(dict(DISK_SIZES).get(self.size_var.get(), "2G")[:-1]) << 30
+
     def apply(self):
         fmt = self.fmt_var.get()
         size_arg = dict(DISK_SIZES).get(self.size_var.get(), "2G")
         self.machine_dir.mkdir(parents=True, exist_ok=True)
+        if self._nt():
+            fmt = "raw"
+            try:
+                arcdisk.create(self.target, self._size_bytes())
+            except (OSError, arcdisk.ArcDiskError) as e:
+                messagebox.showerror("New hard disk", f"The disk could not be made.\n\n{e}",
+                                     parent=self)
+                return
+            self._finish(fmt)
+            return
         cmd = [str(self.qemu_img), "create", "-f", fmt, str(self.target), size_arg]
         try:
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
@@ -195,6 +253,9 @@ class CreateDiskDialog(simpledialog.Dialog):
                                  f"The disk could not be made.\n\n{out.stderr or out.stdout}",
                                  parent=self)
             return
+        self._finish(fmt)
+
+    def _finish(self, fmt: str):
         chosen = self.place_var.get()
         place = next((p for label, p in self.choices if label == chosen), None)
         self.result = (str(self.target), fmt, place)
