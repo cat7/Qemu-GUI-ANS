@@ -165,10 +165,10 @@ class CreateDiskDialog(simpledialog.Dialog):
         r += 1
         ttk.Label(master, text="Put it in:").grid(row=r, column=0, sticky="w", padx=4, pady=3)
         self.choices: list = [("Nowhere", None)]
-        for b in model.SCSI_BUSES:
+        for b in model.scsi_buses(self.machine.machine):
             for sid in model.SCSI_IDS:
                 if self.machine.scsi_at(b.bus, sid) is None:
-                    alias = model.of_alias(b.bus, sid)
+                    alias = model.of_alias(b.bus, sid, self.machine.machine)
                     self.choices.append((f"{b.label.split(' (')[0]}, {model.scsi_name(sid)}"
                                          + (f" ({alias})" if alias else ""), (b.bus, sid)))
         first = next((label for label, place in self.choices if place), "Nowhere")

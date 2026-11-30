@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import signal
 import subprocess
+import threading
 import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, messagebox
 
-from . import command, model, paths
+from . import command, model, paths, qmp
 from .model import Machine, Library
 from .paths import Settings
 from .ui_dialogs import APP_TITLE, ask_name, confirm_delete, confirm_reset_nvram, open_folder
@@ -349,7 +350,7 @@ class MainWindow(tk.Tk):
         except Exception as e:      # never let one bad record blank the window
             text = f"({e})"
         self._set_text(self.command_line, text)
-        self.panel.set_machine(m.name, m.keyswitch, qmp, lcd)
+        self.panel.set_machine(m.name, m.keyswitch, qmp, lcd, m.machine)
         self._show_notes(m.name, m.notes)
         self._refresh_run_status(m)
         self._refresh_log(m.name, force=True)
@@ -557,6 +558,7 @@ class MainWindow(tk.Tk):
             return None
         self.running[m.name] = r
         self.ports[m.name] = (r.qmp_port, r.lcd_port)
+        self._hold_caps_lock(m, r.qmp_port)
         self.finished.pop(m.name, None)
         self.terminal_started.pop(m.name, None)
         self.refresh_list(select=m.name)
@@ -575,16 +577,28 @@ class MainWindow(tk.Tk):
             return
         self.terminal_started[m.name] = time.time()
         self.ports[m.name] = (qmp, lcd)
+        self._hold_caps_lock(m, qmp)
         self.finished.pop(m.name, None)
         self.refresh_list(select=m.name)
+
+    @staticmethod
+    def _hold_caps_lock(m: Machine, port: int | None):
+        """Copland starts only with Caps Lock held from power-on."""
+        if m.machine == model.PM9500 and m.hold_caps_lock and port:
+            threading.Thread(target=qmp.hold_caps_lock_at_start, args=(port,), daemon=True,
+                             name="caps-lock").start()
 
     def stop_selected(self):
         name = self.selected_name()
         r = self.running.get(name) if name else None
         if not r or r.poll() is not None:
             return
+        m = self.selected_machine()
+        advice = ("shut Mac OS down from the Finder first: Copland's start-up disk "
+                  "needs repairs after a power cut" if m and m.machine == model.PM9500
+                  else "shut AIX down first (shutdown -F) if you can")
         if not messagebox.askyesno("Stop", f"Stop “{name}” now? It is like pulling the power "
-                                           "cord: shut AIX down first (shutdown -F) if you can.",
+                                           f"cord: {advice}.",
                                    icon="warning", default="no", parent=self):
             return
         r.stop()

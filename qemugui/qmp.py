@@ -132,6 +132,30 @@ def ctrl_alt_del(port: int) -> None:
                                         for k in ("ctrl", "alt", "delete")]})
 
 
+CAPS_LOCK_MS = 25000
+
+
+def hold_key(port: int, key: str, ms: int, timeout: float = TIMEOUT) -> None:
+    """Press *key* and let QEMU release it *ms* milliseconds later."""
+    execute(port, "send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": int(ms)},
+            timeout=timeout)
+
+
+def hold_caps_lock_at_start(port: int, wait: float = 15.0, ms: int = CAPS_LOCK_MS) -> bool:
+    """Hold Caps Lock from as soon as the emulator answers on *port*: the
+    Copland boot command starts Copland only when Caps Lock is down, and the
+    hold has to outlast the ROM's keyboard reset (about 25 seconds)."""
+    import time
+    end = time.time() + wait
+    while time.time() < end:
+        try:
+            hold_key(port, "caps_lock", ms, timeout=1.0)
+            return True
+        except QMPError:
+            time.sleep(0.2)
+    return False
+
+
 STATUS_LABELS = {"running": "Running", "paused": "Paused", "shutdown": "Shut down",
                  "prelaunch": "Starting", "inmigrate": "Starting", "internal-error": "Stopped (error)",
                  "guest-panicked": "Stopped (panic)"}

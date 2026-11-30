@@ -88,7 +88,13 @@ def free_ports(m: Machine) -> tuple:
 
 def machine_option(m: Machine, machine_dir: str, platform: str) -> str:
     """-M ans700 with the keyswitch, the NVRAM file, the power supplies and
-    the LCD chardev."""
+    the LCD chardev; -M pm9500 with its NVRAM file (it has no front panel
+    and counts its clock from 1904)."""
+    if m.machine == model.PM9500:
+        parts = [model.PM9500]
+        if m.nvram.strip():
+            parts.append(f"nvram={qopt(_path(m.nvram.strip(), machine_dir, platform))}")
+        return ",".join(parts)
     parts = [model.MACHINE_ID, f"keyswitch={m.keyswitch}"]
     if m.nvram.strip():
         parts.append(f"nvram={qopt(_path(m.nvram.strip(), machine_dir, platform))}")
@@ -178,16 +184,27 @@ def floppy_args(m: Machine, machine_dir: str, platform: str) -> list:
 
 
 def video_args(m: Machine, qemu_dir: str, platform: str) -> list:
-    """The Rage 128 Pro, with the PCI id its ROM carries: Open Firmware runs
-    a card's FCode only when the two match."""
-    if m.video != "rage128pro":
+    """A Rage 128 Pro or Mach64 GT card, with the PCI id its ROM carries:
+    Open Firmware runs a card's FCode only when the two match."""
+    dev = model.VIDEO_DEVICES.get(m.video)
+    if dev is None:
         return []
     rom = _path(m.video_rom, qemu_dir, platform)
-    opt = f"ati-rage128-pro,bus={model.RAGE_BUS},addr=0x{model.RAGE_ADDR:x},romfile={qopt(rom)}"
+    opt = (f"{dev},bus={model.card_bus(m.machine)},addr=0x{model.RAGE_ADDR:x},"
+           f"romfile={qopt(rom)}")
     ids = model.rom_pci_id(rom)
     if ids and ids[0] == model.ATI_VENDOR:
         opt += f",device-id=0x{ids[1]:04x}"
+    elif m.video == "mach64gt":
+        opt += f",device-id=0x{model.MACH64_GT_ID:04x}"
     return ["-device", opt]
+
+
+def rtc_args(m: Machine) -> list:
+    """The clock starts at noon on the start date (Copland wants 1996)."""
+    if not m.start_date:
+        return []
+    return ["-rtc", f"base={m.start_date}T12:00:00"]
 
 
 def qmp_args(port: int) -> list:
@@ -209,12 +226,14 @@ def build_argv(m: Machine, qemu_dir: str, machine_dir: str,
     argv += ["-m", str(int(m.ram_mb))]
     if m.rom:
         argv += ["-bios", _path(m.rom, qemu_dir, platform)]
-    argv += lcd_args(lcd if lcd is not None else lcd_port(m))
+    if model.has_front_panel(m.machine):
+        argv += lcd_args(lcd if lcd is not None else lcd_port(m))
+    argv += rtc_args(m)
     argv += serial_args(m)
     argv += ["-display", display_option(m)]
     argv += video_args(m, qemu_dir, platform)
     argv += ["-nic", nic_option(m.network)]
-    order = {b: i for i, b in enumerate(model.SCSI_BUS_NAMES)}
+    order = {b: i for i, b in enumerate(model.scsi_bus_names(m.machine))}
     for s in sorted(m.scsi, key=lambda x: (order.get(x.bus, 9), x.id)):
         if s.file and s.bus in order:
             argv += scsi_args(s, machine_dir, platform)

@@ -144,7 +144,8 @@ class FrontPanel(ttk.LabelFrame):
         side.grid(row=0, column=1, sticky="nw", padx=(14, 0))
         self.state_label = ttk.Label(side, text="Off", font=("", 0, "bold"))
         self.state_label.grid(row=0, column=0, columnspan=3, sticky="w")
-        ttk.Label(side, text="Key:").grid(row=1, column=0, sticky="w", pady=(10, 2))
+        self.key_label = ttk.Label(side, text="Key:")
+        self.key_label.grid(row=1, column=0, sticky="w", pady=(10, 2))
         self.key_var = tk.StringVar(value=model.KEYSWITCH_DEFAULT)
         self.key_buttons = []
         for i, pos in enumerate(model.KEYSWITCH):
@@ -158,8 +159,10 @@ class FrontPanel(ttk.LabelFrame):
         self._type_error: str | None = None
         self.note = ttk.Label(self, text="", foreground=GREY)
         self.note.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.side = side
         nt = ttk.Frame(self)
         nt.grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.nt_frame = nt
         ttk.Label(nt, text="Windows NT:").grid(row=0, column=0, columnspan=3, sticky="w")
         self.cad_button = ttk.Button(nt, text="Ctrl+Alt+Del", command=self._ctrl_alt_del)
         self.cad_button.grid(row=1, column=0, sticky="w", pady=(2, 0))
@@ -168,6 +171,17 @@ class FrontPanel(ttk.LabelFrame):
             b = ttk.Button(nt, text=label, command=lambda t=text: self._type(t))
             b.grid(row=2, column=i, sticky="w", padx=(0 if i == 0 else 4, 0), pady=(4, 0))
             self.type_buttons.append(b)
+        # The 9500 has no front panel: its state, Reset, and Caps Lock for Copland.
+        cop = ttk.Frame(self)
+        self.copland_frame = cop
+        ttk.Label(cop, text="Copland:").grid(row=0, column=0, sticky="w")
+        self.caps_button = ttk.Button(cop, text="Hold Caps Lock 25 s",
+                                      command=self._hold_caps_lock)
+        self.caps_button.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        ttk.Label(cop, text="Press right after Reset: Copland starts only with Caps Lock "
+                            "held, otherwise System 7.5 starts.", foreground=GREY).grid(
+            row=1, column=1, sticky="w", padx=(8, 0))
+        self.kind = model.MACHINE_ID
 
         self.name: str | None = None
         self.record_key = model.KEYSWITCH_DEFAULT
@@ -182,9 +196,13 @@ class FrontPanel(ttk.LabelFrame):
 
     # ---- which machine
     def set_machine(self, name: str | None, keyswitch: str = model.KEYSWITCH_DEFAULT,
-                    qmp_port: int | None = None, lcd_port: int | None = None) -> None:
+                    qmp_port: int | None = None, lcd_port: int | None = None,
+                    kind: str = model.MACHINE_ID) -> None:
         if name != self.name:
             self._version = -1
+        self._set_kind(kind)
+        if not model.has_front_panel(kind):
+            lcd_port = None
         self.name = name
         self.record_key = keyswitch
         self.qmp_port = qmp_port
@@ -192,6 +210,30 @@ class FrontPanel(ttk.LabelFrame):
         self.poller.set_port(qmp_port)
         self.key_var.set(keyswitch)
         self._show_state()
+
+    def _set_kind(self, kind: str) -> None:
+        """The Network Server's LCD, key and NT buttons, or the 9500's."""
+        if kind == self.kind:
+            return
+        self.kind = kind
+        panel = model.has_front_panel(kind)
+        self.config(text="Front panel" if panel else model.MACHINE_LABELS.get(kind, kind))
+        if panel:
+            self.copland_frame.grid_remove()
+            self.view.grid()
+            self.side.grid(row=0, column=1, sticky="nw", padx=(14, 0))
+            self.nt_frame.grid()
+            for rb in self.key_buttons:
+                rb.grid()
+            self.key_label.grid()
+        else:
+            self.view.grid_remove()
+            self.nt_frame.grid_remove()
+            for rb in self.key_buttons:
+                rb.grid_remove()
+            self.key_label.grid_remove()
+            self.side.grid(row=0, column=0, sticky="nw", padx=(0, 0))
+            self.copland_frame.grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
     def running(self) -> bool:
         return self.poller.result() is not None
@@ -213,14 +255,23 @@ class FrontPanel(ttk.LabelFrame):
     def _reset(self):
         if self.qmp_port is None or not self.running():
             return
+        system = "AIX" if model.has_front_panel(self.kind) else "Mac OS"
         if not messagebox.askyesno("Reset", f"Press the reset button of “{self.name}”? "
-                                            "AIX loses whatever it has not written to disk.",
+                                            f"{system} loses whatever it has not written to disk.",
                                    icon="warning", default="no", parent=self):
             return
         try:
             qmp.reset(self.qmp_port)
         except qmp.QMPError as e:
             messagebox.showerror("Reset", str(e), parent=self)
+
+    def _hold_caps_lock(self):
+        if self.qmp_port is None or not self.running():
+            return
+        try:
+            qmp.hold_key(self.qmp_port, "caps_lock", qmp.CAPS_LOCK_MS)
+        except qmp.QMPError as e:
+            messagebox.showerror("Caps Lock", str(e), parent=self)
 
     def _ctrl_alt_del(self):
         if self.qmp_port is None or not self.running():
@@ -256,19 +307,22 @@ class FrontPanel(ttk.LabelFrame):
             text, note = "", ""
         elif res is None:
             text = "Off"
-            note = "The LCD lights up when the machine starts."
+            note = ("The LCD lights up when the machine starts."
+                    if model.has_front_panel(self.kind) else "")
         else:
             text = qmp.status_label(res.get("status", "")) or "Running"
             note = ""
             live = res.get("keyswitch")
             if live in model.KEYSWITCH and live != self.key_var.get():
                 self.key_var.set(live)
-        if res is not None and not self.lcd_client.state.connected:
+        if (res is not None and not self.lcd_client.state.connected
+                and model.has_front_panel(self.kind)):
             note = "Waiting for the LCD…"
         self.state_label.config(text=text)
         self.note.config(text=note)
         self.reset_button.state(["!disabled"] if res is not None else ["disabled"])
         self.cad_button.state(["!disabled"] if res is not None else ["disabled"])
+        self.caps_button.state(["!disabled"] if res is not None else ["disabled"])
         can_type = res is not None and not self.typing()
         for b in self.type_buttons:
             b.state(["!disabled"] if can_type else ["disabled"])

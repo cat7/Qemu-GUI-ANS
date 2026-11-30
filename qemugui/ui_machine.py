@@ -38,6 +38,17 @@ CLOCK_TIP = ("The date and time the machine keeps. AIX counts it from 1970, Mac 
              "from 1904; the wrong one shows a date decades off.")
 PSU_TIP = "The 700 has a second power-supply bay. Firmware and AIX read how many are fitted."
 SWAP_TIP = "Swap the Option and Command keys, for a PC keyboard."
+DATE_TIP = ("The date the machine's clock starts at each time it is switched on, as "
+            "YYYY-MM-DD. Empty: today. Copland needs a date in 1996, later than its install.")
+CAPS_TIP = ("Copland's boot command starts Copland only when Caps Lock is down; it is held "
+            "for 25 seconds from power-on, past the ROM's keyboard reset. Without it the "
+            "disk starts System 7.5.")
+ROM_NOTES = {
+    model.MACHINE_ID: "The Network Server ROM (4 MB): 1.1.22 for AIX, 2.0 for Mac OS. "
+                      "Double-click to choose it.",
+    model.PM9500: "The 7200/7500/8500/9500 ROM (4 MB, checksum 9630C68B). "
+                  "Double-click to choose it.",
+}
 SERIAL_TIP = ("A telnet server on this computer (127.0.0.1) for the port: connect with "
               "telnet 127.0.0.1 PORT. AIX's serial console is on port B; Open Firmware uses "
               "port A once its console is set to ttya.")
@@ -83,13 +94,14 @@ class FilePicker:
 class DriveRow:
     """One SCSI ID on one bus."""
 
-    def __init__(self, master, row: int, bus: str, sid: int, fallback=None):
+    def __init__(self, master, row: int, bus: str, sid: int, fallback=None,
+                 machine: str = model.MACHINE_ID):
         self.bus = bus
         self.sid = sid
         self.kind = tk.StringVar(value=KIND_LABELS[""])
         self.file = tk.StringVar()
         self.format = tk.StringVar(value="raw")
-        alias = model.of_alias(bus, sid)
+        alias = model.of_alias(bus, sid, machine)
         ttk.Label(master, text=model.scsi_name(sid)).grid(row=row, column=0, sticky="w",
                                                          padx=(0, 4), pady=1)
         ttk.Label(master, text=alias, foreground=GREY, width=6).grid(row=row, column=1, sticky="w")
@@ -255,8 +267,15 @@ class MachineEditor(tk.Toplevel):
         self.name_entry.grid(row=r, column=1, columnspan=2, sticky="ew", pady=4)
         r += 1
         ttk.Label(f, text="Machine:").grid(row=r, column=0, sticky="w", pady=4)
-        ttk.Label(f, text=f"{model.MACHINE_LABEL} (200 MHz PowerPC 604e, 1 MB L2)").grid(
-            row=r, column=1, columnspan=2, sticky="w", pady=4)
+        self.kind_var = tk.StringVar(value=model.MACHINE_LABEL)
+        kind_cb = ttk.Combobox(f, textvariable=self.kind_var, state="readonly", width=30,
+                               values=[model.MACHINE_LABELS[k] for k in model.MACHINES])
+        kind_cb.grid(row=r, column=1, sticky="w", pady=4)
+        kind_cb.bind("<<ComboboxSelected>>", self._machine_changed)
+        self.kind = model.MACHINE_ID
+        r += 1
+        self.kind_note = ttk.Label(f, text="", foreground=GREY)
+        self.kind_note.grid(row=r, column=1, columnspan=2, sticky="w")
         r += 1
         ttk.Label(f, text="ROM:").grid(row=r, column=0, sticky="w", pady=4)
         self.rom_var = tk.StringVar()
@@ -264,9 +283,8 @@ class MachineEditor(tk.Toplevel):
                    fallback=lambda: self.qemu_dir).grid(row=r, column=1, columnspan=2,
                                                         sticky="ew", pady=4)
         r += 1
-        ttk.Label(f, text="The Network Server ROM (4 MB): 1.1.22 for AIX, 2.0 for Mac OS. "
-                          "Double-click to choose it.", foreground=GREY).grid(row=r, column=1, columnspan=2,
-                                                                 sticky="w")
+        self.rom_note = ttk.Label(f, text=ROM_NOTES[model.MACHINE_ID], foreground=GREY)
+        self.rom_note.grid(row=r, column=1, columnspan=2, sticky="w")
         r += 1
         ttk.Label(f, text="Memory (MB):").grid(row=r, column=0, sticky="w", pady=4)
         self.ram_var = tk.StringVar()
@@ -284,15 +302,16 @@ class MachineEditor(tk.Toplevel):
         kcb = ttk.Combobox(f, textvariable=self.key_var, state="readonly", width=12,
                            values=[model.KEYSWITCH_LABELS[k] for k in model.KEYSWITCH])
         kcb.grid(row=r, column=1, sticky="w", pady=4)
+        self.key_cb = kcb
         ToolTip(kcb, KEY_TIP)
         r += 1
         pl = ttk.Label(f, text="Power supplies:")
         pl.grid(row=r, column=0, sticky="w", pady=4)
         ToolTip(pl, PSU_TIP)
         self.psu_var = tk.StringVar()
-        ttk.Combobox(f, textvariable=self.psu_var, state="readonly", width=4,
-                     values=[str(x) for x in model.POWER_SUPPLIES]).grid(row=r, column=1,
-                                                                       sticky="w", pady=4)
+        self.psu_cb = ttk.Combobox(f, textvariable=self.psu_var, state="readonly", width=4,
+                                   values=[str(x) for x in model.POWER_SUPPLIES])
+        self.psu_cb.grid(row=r, column=1, sticky="w", pady=4)
         r += 1
         cl = ttk.Label(f, text="Clock:")
         cl.grid(row=r, column=0, sticky="w", pady=4)
@@ -302,6 +321,23 @@ class MachineEditor(tk.Toplevel):
                            values=[model.CLOCK_LABELS[c] for c in model.CLOCKS])
         ccb.grid(row=r, column=1, sticky="w", pady=4)
         ToolTip(ccb, CLOCK_TIP)
+        self.clock_cb = ccb
+        r += 1
+        dl = ttk.Label(f, text="Start date:")
+        dl.grid(row=r, column=0, sticky="w", pady=4)
+        ToolTip(dl, DATE_TIP)
+        self.date_var = tk.StringVar()
+        de = ttk.Entry(f, textvariable=self.date_var, width=12)
+        de.grid(row=r, column=1, sticky="w", pady=4)
+        ToolTip(de, DATE_TIP)
+        ttk.Label(f, text="YYYY-MM-DD, empty for today", foreground=GREY).grid(
+            row=r, column=2, sticky="w", padx=(6, 0))
+        r += 1
+        self.caps_var = tk.BooleanVar(value=False)
+        self.caps_cb = ttk.Checkbutton(f, text="Hold Caps Lock at start (Copland)",
+                                       variable=self.caps_var)
+        self.caps_cb.grid(row=r, column=1, columnspan=2, sticky="w", pady=4)
+        ToolTip(self.caps_cb, CAPS_TIP)
         r += 1
         nl = ttk.Label(f, text="NVRAM file:")
         nl.grid(row=r, column=0, sticky="w", pady=4)
@@ -316,6 +352,28 @@ class MachineEditor(tk.Toplevel):
                           "screen and the ADB keyboard.", foreground=GREY,
                   wraplength=EDITOR_WIDTH - 200, justify="left").grid(
             row=r, column=1, columnspan=2, sticky="w")
+
+    def _machine_changed(self, _e=None):
+        kind = model.machine_by_label(self.kind_var.get())
+        changed = kind != self.kind
+        self.kind = kind
+        panel = model.has_front_panel(kind)
+        self.kind_note.config(text=model.MACHINE_DETAILS[kind])
+        self.rom_note.config(text=ROM_NOTES[kind])
+        for w in (self.key_cb, self.psu_cb):
+            w.config(state="readonly" if panel else "disabled")
+        if not panel:
+            self.clock_var.set(model.CLOCK_LABELS["mac"])
+        self.clock_cb.config(state="readonly" if panel else "disabled")
+        self.caps_cb.config(state="disabled" if panel else "normal")
+        cards = model.video_cards(kind)
+        self.video_cb.config(values=[model.VIDEO_LABELS[k] for k in cards])
+        if model.video_by_label(self.video_var.get()) not in cards:
+            self.video_var.set(model.VIDEO_LABELS[cards[0]])
+        self._video_changed()
+        if changed:
+            drives = [d for d in (row.get() for row in self.drive_rows) if d]
+            self._fill_drives(kind, drives)
 
     def _new_nvram(self):
         if not self.name_var.get().strip():
@@ -344,9 +402,10 @@ class MachineEditor(tk.Toplevel):
         self._heading(f, 0, "Screen")
         ttk.Label(f, text="Video card:").grid(row=1, column=0, sticky="w", pady=4)
         self.video_var = tk.StringVar()
-        vcb = ttk.Combobox(f, textvariable=self.video_var, state="readonly", width=30,
-                           values=[model.VIDEO_LABELS[k] for k in model.VIDEO_CARDS])
+        vcb = ttk.Combobox(f, textvariable=self.video_var, state="readonly", width=34,
+                           values=[model.VIDEO_LABELS[k] for k in model.video_cards()])
         vcb.grid(row=1, column=1, columnspan=2, sticky="w", pady=4)
+        self.video_cb = vcb
         vcb.bind("<<ComboboxSelected>>", self._video_changed)
         ttk.Label(f, text="Card ROM:").grid(row=5, column=0, sticky="w", pady=4)
         self.video_rom_var = tk.StringVar()
@@ -376,22 +435,43 @@ class MachineEditor(tk.Toplevel):
         "rage128pro": "A Rage 128 Pro in PCI slot D, in place of the built-in video. Needs the "
                       "card's Mac ROM (for example ati_rage128pro_136_agp.rom) and the "
                       "Network Server ROM 2.0. Double-click to choose the card ROM.",
+        "mach64gt": "An ATI Mach64 GT in slot A1, with the Mach64 GT card ROM the 9500 "
+                    "shipped with (ati_mach_gt.rom). Copland needs it: the Rage 128's "
+                    "driver does not load there. Double-click to choose the card ROM.",
+    }
+    VIDEO_NOTES_9500 = {
+        "rage128pro": "A Rage 128 Pro in slot A1, with its Mac ROM (for example "
+                      "ati_rage128pro_136_agp.rom). For System 7.5 and Mac OS 8; not Copland.",
     }
 
     def _video_changed(self, _e=None):
         v = model.video_by_label(self.video_var.get())
-        self.video_note.config(text=self.VIDEO_NOTES[v])
-        self.video_rom_picker.entry.config(state="normal" if v == "rage128pro" else "disabled")
+        notes = dict(self.VIDEO_NOTES)
+        if getattr(self, "kind", model.MACHINE_ID) == model.PM9500:
+            notes.update(self.VIDEO_NOTES_9500)
+        self.video_note.config(text=notes[v])
+        self.video_rom_picker.entry.config(
+            state="normal" if v in model.VIDEO_DEVICES else "disabled")
 
     def _display_changed(self, _e=None):
         self.swap_cb.config(state="normal" if self.display_var.get() == "cocoa" else "disabled")
 
-    def _build_drives(self):
-        f = self._tab("Drives")
-        f.columnconfigure(0, weight=1)
-        self.drive_rows: list = []
+    DRIVE_NOTES = {
+        model.MACHINE_ID: "CDs are read-only. AIX installs from the Install CD with the key at "
+                          "Service and a blank NVRAM (CD on internal bus 0, ID 0; the disk "
+                          "on ID 2). Mac OS starts from a Mac OS CD on internal bus 0 or 1.",
+        model.PM9500: "CDs are read-only. Copland: its disk (partitioned by D11E4's Drive "
+                      "Setup, with the Apple_MacOSPrep partition) on the 53C94 bus, ID 0.",
+    }
+
+    def _fill_drives(self, kind: str, drives: list):
+        """(Re)build the SCSI tables for *kind* and put *drives* in them."""
+        for w in self.bus_frame.winfo_children():
+            w.destroy()
+        self.drive_rows = []
+        f = self.bus_frame
         r = 0
-        for b in model.SCSI_BUSES:
+        for b in model.scsi_buses(kind):
             self._heading(f, r, b.label, pady=(8 if r else 0, 2))
             r += 1
             ttk.Label(f, text=b.note, foreground=GREY).grid(row=r, column=0, sticky="w", padx=4)
@@ -401,12 +481,24 @@ class MachineEditor(tk.Toplevel):
             table.columnconfigure(3, weight=1)
             for sid in model.SCSI_IDS:
                 self.drive_rows.append(DriveRow(table, sid, b.bus, sid,
-                                                fallback=self.machine_folder))
+                                                fallback=self.machine_folder, machine=kind))
             ttk.Label(table, text=model.scsi_name(model.SCSI_SELF_ID)).grid(
                 row=len(model.SCSI_IDS), column=0, sticky="w", pady=1)
             ttk.Label(table, text=model.SCSI_SELF_LABEL, foreground=GREY).grid(
                 row=len(model.SCSI_IDS), column=2, columnspan=3, sticky="w", padx=2, pady=1)
             r += 1
+        for row in self.drive_rows:
+            row.set(next((d for d in drives if d.bus == row.bus and d.id == row.sid), None))
+        self.drives_note.config(text=self.DRIVE_NOTES[kind])
+
+    def _build_drives(self):
+        f = self._tab("Drives")
+        f.columnconfigure(0, weight=1)
+        self.drive_rows: list = []
+        self.bus_frame = ttk.Frame(f)
+        self.bus_frame.grid(row=0, column=0, sticky="ew")
+        self.bus_frame.columnconfigure(0, weight=1)
+        r = 1
         self._heading(f, r, "Floppy drive", pady=(8, 2))
         r += 1
         self.floppy_var = tk.StringVar()
@@ -416,10 +508,9 @@ class MachineEditor(tk.Toplevel):
         ttk.Label(f, text="A 1.44 MB image, such as the Windows NT boot floppy. Empty: no disk "
                           "in the drive.", foreground=GREY).grid(row=r, column=0, sticky="w", padx=4)
         r += 1
-        ttk.Label(f, text="CDs are read-only. AIX installs from the Install CD with the key at "
-                          "Service and a blank NVRAM (CD on internal bus 0, ID 0; the disk "
-                          "on ID 2). Mac OS starts from a Mac OS CD on internal bus 0 or 1.", foreground=GREY, wraplength=EDITOR_WIDTH - 60,
-                  justify="left").grid(row=r, column=0, sticky="w", padx=4, pady=(8, 0))
+        self.drives_note = ttk.Label(f, text="", foreground=GREY, wraplength=EDITOR_WIDTH - 60,
+                                     justify="left")
+        self.drives_note.grid(row=r, column=0, sticky="w", padx=4, pady=(8, 0))
         r += 1
         bar = ttk.Frame(f)
         bar.grid(row=r, column=0, sticky="ew", pady=(8, 2))
@@ -511,6 +602,10 @@ class MachineEditor(tk.Toplevel):
     # ---------------- load / collect
     def load(self, m: Machine):
         self.name_var.set(m.name)
+        self.kind_var.set(model.MACHINE_LABELS.get(m.machine, model.MACHINE_LABEL))
+        self.kind = m.machine if m.machine in model.MACHINES else model.MACHINE_ID
+        self.date_var.set(m.start_date)
+        self.caps_var.set(m.hold_caps_lock)
         self.rom_var.set(m.rom)
         self.ram_var.set(str(m.ram_mb))
         self.key_var.set(model.KEYSWITCH_LABELS.get(m.keyswitch,
@@ -523,9 +618,8 @@ class MachineEditor(tk.Toplevel):
         self._display_changed()
         self.video_var.set(model.VIDEO_LABELS.get(m.video, model.VIDEO_LABELS[model.VIDEO_DEFAULT]))
         self.video_rom_var.set(m.video_rom)
-        self._video_changed()
-        for row in self.drive_rows:
-            row.set(m.scsi_at(row.bus, row.sid))
+        self._machine_changed()
+        self._fill_drives(self.kind, list(m.scsi))
         self.floppy_var.set(m.floppy)
         for i, row in enumerate(self.serial_rows):
             row.set(m.serial[i] if i < len(m.serial) else model.default_serials()[i])
@@ -545,6 +639,9 @@ class MachineEditor(tk.Toplevel):
     def collect(self) -> Machine:
         m = self.machine.copy()
         m.name = self.name_var.get().strip()
+        m.machine = model.machine_by_label(self.kind_var.get())
+        m.start_date = self.date_var.get().strip()
+        m.hold_caps_lock = bool(self.caps_var.get()) and m.machine == model.PM9500
         try:
             m.ram_mb = int(self.ram_var.get().strip())
         except ValueError:

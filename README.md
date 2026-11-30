@@ -4,7 +4,9 @@ A launcher for the Apple Network Server 700/200 in `qemu-system-ppc`
 (`-M ans700`): one 200 MHz PowerPC 604e, the Network Server ROM, and AIX
 4.1.5 (ROM 1.1.22) or Mac OS (ROM 2.0, with an ATI Rage 128 Pro). Its main window carries a copy of the
 machine's front panel: the four-line, twenty-character LCD, live, with the
-keyswitch and the reset button beside it.
+keyswitch and the reset button beside it. It also starts the same board as
+a Power Macintosh 9500 (`-M pm9500`), for System 7.5.3 and the Mac OS 8
+"Copland" developer release D11E4.
 
 The program must sit in the same folder as `qemu-system-ppc` (and
 `qemu-img`). Machines are kept in a `Machines` folder next to it, one
@@ -103,6 +105,32 @@ The main window shows the command line, copies it as one line, starts the
 machine (its output shown from `last-run.log`) and stops it. "Start in
 Terminal" runs `run.command` in Terminal instead; vmnet and host ports
 below 1024 always go that way, since they need `sudo`.
+
+- Start date (`-rtc base=YYYY-MM-DDT12:00:00`): the date the clock starts
+  at; empty for today.
+
+## The Power Macintosh 9500
+
+Choose "Power Macintosh 9500" as the machine in the editor. It is the
+Network Server board with what a 9500 has instead: no front panel (no LCD,
+keyswitch or second power supply), no 53C825As or 54M30, the internal MESH
+bus (`scsi.1`), the 53C94 (`scsi.0`), and six free PCI slots. The clock
+always counts from 1904. Its settings:
+
+- ROM: the 7200/7500/8500/9500 ROM (4 MB, checksum 9630C68B).
+- Video card, in slot A1 (`bandit@f2000000`, `addr=0xd`): the ATI Mach64 GT
+  with the card ROM the 9500 shipped with (`ati_mach_gt.rom`), which Copland
+  needs; or the Rage 128 Pro, for System 7.5 and Mac OS 8.
+- For Copland: a start date in 1996 (later than the install's), and "Hold
+  Caps Lock at start": once QEMU answers, the program holds Caps Lock for 25
+  seconds (`send-key` with `hold-time`), which the boot command D11E4's
+  NVRAM Fixer writes needs to start Copland. The disk goes on the 53C94 bus,
+  ID 0. Set Open Firmware's `input-device` to `kbd` in the machine's NVRAM.
+- The main window shows the state, Reset, and a "Hold Caps Lock 25 s"
+  button for starting Copland again after a reset.
+
+Shut Copland down from the Finder: Stop is a power cut, and Copland's disk
+needs repairs afterwards.
 
 ## Requirements
 

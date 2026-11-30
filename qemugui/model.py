@@ -28,9 +28,31 @@ MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 
 # ---------------------------------------------------------------- the machine
 
-MACHINE_ID = "ans700"                    # the -M value
+MACHINE_ID = "ans700"                    # the -M value of the default board
 MACHINE_LABEL = "Apple Network Server 700/200"
-ROM_SIZE = 4 * 1024 * 1024               # the Open Firmware 1.1.22 image
+ROM_SIZE = 4 * 1024 * 1024               # every ROM this board runs is 4 MB
+
+# The same board as a Power Macintosh 9500 (QEMU's pm9500): no front panel,
+# 53C825As or 54M30; the internal MESH bus and six free PCI slots. It runs
+# the 7200/7500/8500/9500 ROM, System 7.5.3 and Copland (Mac OS 8 D11E4).
+PM9500 = "pm9500"
+MACHINES = (MACHINE_ID, PM9500)
+MACHINE_LABELS = {MACHINE_ID: MACHINE_LABEL, PM9500: "Power Macintosh 9500"}
+MACHINE_DETAILS = {MACHINE_ID: "200 MHz PowerPC 604e, 1 MB L2, front-panel LCD and keyswitch",
+                   PM9500: "the Network Server board as a 9500: MESH and 53C94 SCSI, "
+                           "six PCI slots, no front panel"}
+
+
+def machine_by_label(label: str) -> str:
+    for k, v in MACHINE_LABELS.items():
+        if v == label:
+            return k
+    return MACHINE_ID
+
+
+def has_front_panel(machine: str) -> bool:
+    """The LCD, keyswitch and power supplies are the Network Server's."""
+    return machine != PM9500
 
 # Memory: matched DIMM pairs, four pairs, DIMMs of up to 64 MB. QEMU's
 # Hammerhead fills each pair with the largest power of two (<= 64 MB) that
@@ -95,20 +117,38 @@ SCSI_BUSES = (
             "The narrow SCSI-1 connector on the back."),
 )
 SCSI_BUS_NAMES = tuple(b.bus for b in SCSI_BUSES)
+
+# The 9500: MESH (fast SCSI-2) for the internal drives, the 53C94 for the
+# CD-ROM bay and the back connector. Copland's boot disk works on the 53C94.
+PM9500_SCSI_BUSES = (
+    ScsiBus("scsi.0", "53C94 bus", "The CD-ROM bay and the back connector. "
+                                   "Copland starts from a disk here."),
+    ScsiBus("scsi.1", "Internal bus (MESH)", "The internal fast SCSI-2 drive bays."),
+)
+
+
+def scsi_buses(machine: str = MACHINE_ID) -> tuple:
+    return PM9500_SCSI_BUSES if machine == PM9500 else SCSI_BUSES
+
+
+def scsi_bus_names(machine: str = MACHINE_ID) -> tuple:
+    return tuple(b.bus for b in scsi_buses(machine))
 SCSI_IDS = list(range(7))         # 7 is the controller
 SCSI_SELF_ID = 7
 SCSI_SELF_LABEL = "Controller"
 
 
-def scsi_bus(bus: str) -> ScsiBus | None:
-    for b in SCSI_BUSES:
+def scsi_bus(bus: str, machine: str = MACHINE_ID) -> ScsiBus | None:
+    for b in scsi_buses(machine):
         if b.bus == bus:
             return b
     return None
 
 
-def of_alias(bus: str, sid: int) -> str:
+def of_alias(bus: str, sid: int, machine: str = MACHINE_ID) -> str:
     """Open Firmware's devalias for a drive, or ''."""
+    if machine == PM9500:
+        return ""
     if bus == "scsi.1" and 0 <= sid <= 3:
         return f"disk{sid}"
     if bus == "scsi.2" and 4 <= sid <= 6:
@@ -328,6 +368,21 @@ def default_display(platform: str = paths.HOST_PLATFORM) -> str:
 CLOCKS = ("unix", "mac")
 CLOCK_LABELS = {"unix": "From 1970 (AIX)", "mac": "From 1904 (Mac OS, Windows NT)"}
 CLOCK_DEFAULT = "unix"
+DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+
+
+def date_ok(text: str) -> bool:
+    """A start date YYYY-MM-DD (1970 or later), or empty for today."""
+    import datetime
+    if not text:
+        return True
+    m = DATE_RE.match(text)
+    if not m:
+        return False
+    try:
+        return datetime.date(*map(int, m.groups())).year >= 1970
+    except ValueError:
+        return False
 
 
 def clock_by_label(label: str) -> str:
@@ -353,13 +408,28 @@ NT_OF_COMMANDS = {
 # "54m30": the built-in Cirrus only (AIX). "rage128pro": an ATI Rage 128 Pro
 # in PCI slot D of the second bridge (the only slots ROM 2.0 probes there)
 # and no built-in video, so the window shows the card Mac OS uses.
-VIDEO_CARDS = ("54m30", "rage128pro")
+# "mach64gt": an ATI Mach64 GT with the card ROM the 9500 shipped with, the
+# card Copland needs (the Rage 128's driver cannot load there).
+VIDEO_CARDS = ("54m30", "rage128pro", "mach64gt")
 VIDEO_LABELS = {"54m30": "Built-in Cirrus 54M30 (AIX)",
-                "rage128pro": "ATI Rage 128 Pro (Mac OS)"}
+                "rage128pro": "ATI Rage 128 Pro (Mac OS)",
+                "mach64gt": "ATI Mach64 GT (Copland)"}
+MACHINE_VIDEO = {MACHINE_ID: ("54m30", "rage128pro"), PM9500: ("mach64gt", "rage128pro")}
 VIDEO_DEFAULT = "54m30"
+VIDEO_DEVICES = {"rage128pro": "ati-rage128-pro", "mach64gt": "ati-mach64-gt"}
 RAGE_BUS = "bandit@f4000000"
 RAGE_ADDR = 0x0D
+PM9500_CARD_BUS = "bandit@f2000000"     # slot A1
+MACH64_GT_ID = 0x4754
 ATI_VENDOR = 0x1002
+
+
+def video_cards(machine: str = MACHINE_ID) -> tuple:
+    return MACHINE_VIDEO.get(machine, MACHINE_VIDEO[MACHINE_ID])
+
+
+def default_video(machine: str = MACHINE_ID) -> str:
+    return video_cards(machine)[0]
 
 
 def video_by_label(label: str) -> str:
@@ -367,6 +437,10 @@ def video_by_label(label: str) -> str:
         if v == label:
             return k
     return VIDEO_DEFAULT
+
+
+def card_bus(machine: str = MACHINE_ID) -> str:
+    return PM9500_CARD_BUS if machine == PM9500 else RAGE_BUS
 
 
 def rom_pci_id(path: str) -> tuple | None:
@@ -407,12 +481,15 @@ def looks_like_disk_image(name: str) -> bool:
 @dataclass
 class Machine:
     name: str = "New machine"
+    machine: str = MACHINE_ID        # the -M value
     ram_mb: int = RAM_DEFAULT
     rom: str = ""                    # the person's choice
     nvram: str = NVRAM_NAME          # relative = in the machine's folder; "" = not kept
     keyswitch: str = KEYSWITCH_DEFAULT
     power_supplies: int = 1
     clock: str = CLOCK_DEFAULT
+    start_date: str = ""             # YYYY-MM-DD the clock starts at; "" = today
+    hold_caps_lock: bool = False     # pm9500: hold Caps Lock 25 s from power-on (Copland)
     display: str = "cocoa"
     swap_opt_cmd: bool = False       # cocoa only
     video: str = VIDEO_DEFAULT
@@ -425,17 +502,19 @@ class Machine:
     notes: str = ""
 
     def to_dict(self) -> dict:
-        order = {b: i for i, b in enumerate(SCSI_BUS_NAMES)}
+        order = {b: i for i, b in enumerate(scsi_bus_names(self.machine))}
         return {
             "schema": SCHEMA,
             "name": self.name,
-            "machine": MACHINE_ID,
+            "machine": self.machine,
             "ram_mb": self.ram_mb,
             "rom": self.rom,
             "nvram": self.nvram,
             "keyswitch": self.keyswitch,
             "power_supplies": self.power_supplies,
             "clock": self.clock,
+            "start_date": self.start_date,
+            "hold_caps_lock": self.hold_caps_lock,
             "display": self.display,
             "swap_opt_cmd": self.swap_opt_cmd,
             "video": self.video,
@@ -462,17 +541,21 @@ class Machine:
             psu = int(d.get("power_supplies", 1))
         except (TypeError, ValueError):
             psu = 1
+        kind = str(d.get("machine") or MACHINE_ID)
         return cls(
             name=str(d.get("name", "New machine")),
+            machine=kind,
             ram_mb=ram,
             rom=str(d.get("rom", "") or ""),
             nvram=str(d.get("nvram", NVRAM_NAME) or ""),
             keyswitch=str(d.get("keyswitch", KEYSWITCH_DEFAULT)),
             power_supplies=psu,
             clock=str(d.get("clock") or CLOCK_DEFAULT),
+            start_date=str(d.get("start_date", "") or ""),
+            hold_caps_lock=bool(d.get("hold_caps_lock", False)),
             display=str(d.get("display") or default_display()),
             swap_opt_cmd=bool(d.get("swap_opt_cmd", False)),
-            video=str(d.get("video") or VIDEO_DEFAULT),
+            video=str(d.get("video") or default_video(kind)),
             video_rom=str(d.get("video_rom", "") or ""),
             network=Network.from_dict(d.get("network")),
             scsi=[s for s in (ScsiDrive.from_dict(x) for x in d.get("scsi") or []) if s],
@@ -515,9 +598,25 @@ class Machine:
         return [s.file for s in self.scsi if s.file] + ([self.floppy] if self.floppy else [])
 
 
-def new_machine(name: str) -> Machine:
+def new_machine(name: str, machine: str = MACHINE_ID) -> Machine:
     """No disk, CD or ROM is filled in."""
-    return Machine(name=name, display=default_display())
+    m = Machine(name=name, display=default_display())
+    set_machine_kind(m, machine)
+    return m
+
+
+def set_machine_kind(m: Machine, machine: str) -> None:
+    """Make *m* the other board: a 9500 counts its clock from 1904, has
+    its own video cards, and keeps only the drives on buses it has."""
+    m.machine = machine
+    if machine == PM9500:
+        m.clock = "mac"
+        if m.ram_mb == RAM_DEFAULT:
+            m.ram_mb = 64
+    if m.video not in video_cards(machine):
+        m.video = default_video(machine)
+    buses = scsi_bus_names(machine)
+    m.scsi = [s for s in m.scsi if s.bus in buses]
 
 
 def nvram_path(m: Machine, machine_dir: str | Path) -> Path | None:
@@ -543,8 +642,8 @@ def start_blockers(m: Machine, qemu_dir: str | None = None) -> list:
         out.append("No ROM chosen.")
     elif qemu_dir and not Path(paths.join_path(qemu_dir, m.rom, paths.HOST_PLATFORM)).is_file():
         out.append(f"The ROM is missing: {paths.join_path(qemu_dir, m.rom, paths.HOST_PLATFORM)}")
-    if m.video == "rage128pro" and not (m.video_rom or "").strip():
-        out.append("No ROM chosen for the Rage 128 Pro.")
+    if m.video in VIDEO_DEVICES and not (m.video_rom or "").strip():
+        out.append(f"No ROM chosen for the {VIDEO_LABELS[m.video].split(' (')[0].removeprefix('ATI ')}.")
     return out
 
 
@@ -556,6 +655,8 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
     errors: list = []
     warnings: list = []
 
+    if m.machine not in MACHINES:
+        errors.append(f"'{m.machine}' is not a machine this program knows.")
     if not m.name or not m.name.strip():
         errors.append("This machine has no name.")
     elif not NAME_RE.match(m.name) or m.name.strip() != m.name:
@@ -567,6 +668,8 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
                       f"try {', '.join(str(x) for x in RAM_CHOICES)} MB.")
     if m.keyswitch not in KEYSWITCH:
         errors.append(f"'{m.keyswitch}' is not a keyswitch position.")
+    if not date_ok(m.start_date):
+        errors.append("The start date has to look like 1996-10-05.")
     if m.power_supplies not in POWER_SUPPLIES:
         errors.append("The Network Server has one or two power supplies.")
     if m.clock not in CLOCKS:
@@ -576,8 +679,8 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
     elif m.display == "cocoa" and platform != "darwin":
         warnings.append("'cocoa' only works on a Mac.")
 
-    if m.video not in VIDEO_CARDS:
-        errors.append(f"'{m.video}' is not a video card setting.")
+    if m.video not in video_cards(m.machine):
+        errors.append(f"'{m.video}' is not a video card of the {MACHINE_LABELS.get(m.machine, m.machine)}.")
 
     net = m.network
     if net.mode not in NETWORK_MODES:
@@ -618,7 +721,7 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
 
     seen = set()
     for s in m.scsi:
-        b = scsi_bus(s.bus)
+        b = scsi_bus(s.bus, m.machine)
         if b is None:
             errors.append(f"'{s.bus}' is not a SCSI bus of this machine.")
             continue
@@ -645,7 +748,7 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
                     warnings.append(f"The ROM is missing: {rom}")
                 elif size != ROM_SIZE:
                     warnings.append(f"{rom.name} is not a 4 MB ROM image.")
-        if m.video == "rage128pro" and m.video_rom:
+        if m.video in VIDEO_DEVICES and m.video_rom:
             card = (Path(paths.join_path(qd, m.video_rom, platform)) if qd
                     else Path(m.video_rom).expanduser())
             if card.is_absolute() or qd:
@@ -663,7 +766,7 @@ def validate(m: Machine, qemu_dir: str | None, platform: str = paths.HOST_PLATFO
                     continue
                 p = Path(machine_dir) / p
             if not p.is_file():
-                b = scsi_bus(s.bus)
+                b = scsi_bus(s.bus, m.machine)
                 warnings.append(f"{b.label if b else s.bus} ID {s.id}: {s.file} is not there.")
     if m.floppy:
         p = Path(m.floppy).expanduser()
