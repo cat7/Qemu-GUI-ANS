@@ -121,17 +121,22 @@ always counts from 1904. Its settings:
 - Video card, in slot A1 (`bandit@f2000000`, `addr=0xd`): the ATI Mach64 GT
   with the card ROM the 9500 shipped with (`ati_mach_gt.rom`), which Copland
   needs; or the Rage 128 Pro, for System 7.5 and Mac OS 8.
-- For Copland: a start date in 1996 (later than the install's), and "Hold
-  Caps Lock at start": once QEMU answers, the program holds Caps Lock for 25
-  seconds (`send-key` with `hold-time`), which the boot command D11E4's
-  NVRAM Fixer writes needs to start Copland. The disk goes on the 53C94 bus,
-  ID 0. Use the NVRAM file the Copland install wrote: it holds that boot
-  command.
-- The main window shows the state, Reset, and a "Hold Caps Lock 25 s"
-  button for starting Copland again after a reset.
+- For Copland: a start date in 1996 (later than the install's), and
+  "Starts" on the Machine tab, which picks what the Copland disk starts:
+  - Copland D11E4: once QEMU answers, the program holds Caps Lock for 25
+    seconds (`send-key` with `hold-time`), which the boot command D11E4's
+    NVRAM Fixer writes needs to start Copland.
+  - System 7.5.3: no Caps Lock. On the Mach64 GT, 7.5.3 hangs while loading
+    ATI's "Graphics Accelerator" extension; keep it in "Extensions
+    (Disabled)".
 
-Shut Copland down from the Finder: Stop is a power cut, and Copland's disk
-needs repairs afterwards.
+  The disk goes on the 53C94 bus, ID 0. Use the NVRAM file the Copland
+  install wrote: it holds that boot command.
+- The main window shows only the state: there is no Reset for a 9500.
+
+Restart and shut down from the Finder. Stop, and quitting QEMU, are a power
+cut: Copland's disk then needs repairs Copland cannot make, and a fresh copy
+of the installed disk.
 
 ## Requirements
 

@@ -40,9 +40,10 @@ PSU_TIP = "The 700 has a second power-supply bay. Firmware and AIX read how many
 SWAP_TIP = "Swap the Option and Command keys, for a PC keyboard."
 DATE_TIP = ("The date the machine's clock starts at each time it is switched on, as "
             "YYYY-MM-DD. Empty: today. Copland needs a date in 1996, later than its install.")
-CAPS_TIP = ("Copland's boot command starts Copland only when Caps Lock is down; it is held "
-            "for 25 seconds from power-on, past the ROM's keyboard reset. Without it the "
-            "disk starts System 7.5.")
+CAPS_TIP = ("What the Copland disk starts. Copland: Caps Lock is held for 25 seconds from "
+            "power-on, which the boot command D11E4's installer wrote needs. System 7.5.3: "
+            "no Caps Lock. Restart and shut down from the Finder: Stop cuts the power.")
+START_LABELS = ("Copland D11E4", "System 7.5.3")
 ROM_NOTES = {
     model.MACHINE_ID: "The Network Server ROM (4 MB): 1.1.22 for AIX, 2.0 for Mac OS. "
                       "Double-click to choose it.",
@@ -333,10 +334,13 @@ class MachineEditor(tk.Toplevel):
         ttk.Label(f, text="YYYY-MM-DD, empty for today", foreground=GREY).grid(
             row=r, column=2, sticky="w", padx=(6, 0))
         r += 1
-        self.caps_var = tk.BooleanVar(value=False)
-        self.caps_cb = ttk.Checkbutton(f, text="Hold Caps Lock at start (Copland)",
-                                       variable=self.caps_var)
-        self.caps_cb.grid(row=r, column=1, columnspan=2, sticky="w", pady=4)
+        sl = ttk.Label(f, text="Starts:")
+        sl.grid(row=r, column=0, sticky="w", pady=4)
+        ToolTip(sl, CAPS_TIP)
+        self.caps_var = tk.StringVar(value=START_LABELS[1])
+        self.caps_cb = ttk.Combobox(f, textvariable=self.caps_var, state="readonly", width=16,
+                                    values=list(START_LABELS))
+        self.caps_cb.grid(row=r, column=1, sticky="w", pady=4)
         ToolTip(self.caps_cb, CAPS_TIP)
         r += 1
         nl = ttk.Label(f, text="NVRAM file:")
@@ -365,7 +369,7 @@ class MachineEditor(tk.Toplevel):
         if not panel:
             self.clock_var.set(model.CLOCK_LABELS["mac"])
         self.clock_cb.config(state="readonly" if panel else "disabled")
-        self.caps_cb.config(state="disabled" if panel else "normal")
+        self.caps_cb.config(state="disabled" if panel else "readonly")
         cards = model.video_cards(kind)
         self.video_cb.config(values=[model.VIDEO_LABELS[k] for k in cards])
         if model.video_by_label(self.video_var.get()) not in cards:
@@ -605,7 +609,7 @@ class MachineEditor(tk.Toplevel):
         self.kind_var.set(model.MACHINE_LABELS.get(m.machine, model.MACHINE_LABEL))
         self.kind = m.machine if m.machine in model.MACHINES else model.MACHINE_ID
         self.date_var.set(m.start_date)
-        self.caps_var.set(m.hold_caps_lock)
+        self.caps_var.set(START_LABELS[0 if m.hold_caps_lock else 1])
         self.rom_var.set(m.rom)
         self.ram_var.set(str(m.ram_mb))
         self.key_var.set(model.KEYSWITCH_LABELS.get(m.keyswitch,
@@ -641,7 +645,7 @@ class MachineEditor(tk.Toplevel):
         m.name = self.name_var.get().strip()
         m.machine = model.machine_by_label(self.kind_var.get())
         m.start_date = self.date_var.get().strip()
-        m.hold_caps_lock = bool(self.caps_var.get()) and m.machine == model.PM9500
+        m.hold_caps_lock = self.caps_var.get() == START_LABELS[0] and m.machine == model.PM9500
         try:
             m.ram_mb = int(self.ram_var.get().strip())
         except ValueError:

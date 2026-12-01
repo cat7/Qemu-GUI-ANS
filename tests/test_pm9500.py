@@ -170,7 +170,8 @@ class Windows(unittest.TestCase):
         panel = self.w.panel
         self.assertFalse(panel.view.winfo_ismapped() and panel.view.grid_info())
         self.assertEqual(panel.view.grid_info(), {})
-        self.assertTrue(panel.copland_frame.grid_info())
+        # no Reset on a 9500: it would cut the power under Copland
+        self.assertEqual(panel.reset_button.grid_info(), {})
         self.assertEqual(panel.cget("text"), "Power Macintosh 9500")
 
     def test_editor_switches_board(self):

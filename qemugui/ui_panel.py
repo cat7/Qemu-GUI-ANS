@@ -171,16 +171,9 @@ class FrontPanel(ttk.LabelFrame):
             b = ttk.Button(nt, text=label, command=lambda t=text: self._type(t))
             b.grid(row=2, column=i, sticky="w", padx=(0 if i == 0 else 4, 0), pady=(4, 0))
             self.type_buttons.append(b)
-        # The 9500 has no front panel: its state, Reset, and Caps Lock for Copland.
-        cop = ttk.Frame(self)
-        self.copland_frame = cop
-        ttk.Label(cop, text="Copland:").grid(row=0, column=0, sticky="w")
-        self.caps_button = ttk.Button(cop, text="Hold Caps Lock 25 s",
-                                      command=self._hold_caps_lock)
-        self.caps_button.grid(row=1, column=0, sticky="w", pady=(2, 0))
-        ttk.Label(cop, text="Press right after Reset: Copland starts only with Caps Lock "
-                            "held, otherwise System 7.5 starts.", foreground=GREY).grid(
-            row=1, column=1, sticky="w", padx=(8, 0))
+        # The 9500 has no front panel: only its state. No Reset there: like Stop
+        # it is a power cut, which leaves a Copland disk needing repairs it
+        # cannot make; restart and shut down from the Finder instead.
         self.kind = model.MACHINE_ID
 
         self.name: str | None = None
@@ -219,7 +212,7 @@ class FrontPanel(ttk.LabelFrame):
         panel = model.has_front_panel(kind)
         self.config(text="Front panel" if panel else model.MACHINE_LABELS.get(kind, kind))
         if panel:
-            self.copland_frame.grid_remove()
+            self.reset_button.grid()
             self.view.grid()
             self.side.grid(row=0, column=1, sticky="nw", padx=(14, 0))
             self.nt_frame.grid()
@@ -232,8 +225,8 @@ class FrontPanel(ttk.LabelFrame):
             for rb in self.key_buttons:
                 rb.grid_remove()
             self.key_label.grid_remove()
+            self.reset_button.grid_remove()
             self.side.grid(row=0, column=0, sticky="nw", padx=(0, 0))
-            self.copland_frame.grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
     def running(self) -> bool:
         return self.poller.result() is not None
@@ -255,23 +248,16 @@ class FrontPanel(ttk.LabelFrame):
     def _reset(self):
         if self.qmp_port is None or not self.running():
             return
-        system = "AIX" if model.has_front_panel(self.kind) else "Mac OS"
+        if not model.has_front_panel(self.kind):
+            return
         if not messagebox.askyesno("Reset", f"Press the reset button of “{self.name}”? "
-                                            f"{system} loses whatever it has not written to disk.",
+                                            "AIX loses whatever it has not written to disk.",
                                    icon="warning", default="no", parent=self):
             return
         try:
             qmp.reset(self.qmp_port)
         except qmp.QMPError as e:
             messagebox.showerror("Reset", str(e), parent=self)
-
-    def _hold_caps_lock(self):
-        if self.qmp_port is None or not self.running():
-            return
-        try:
-            qmp.hold_key(self.qmp_port, "caps_lock", qmp.CAPS_LOCK_MS)
-        except qmp.QMPError as e:
-            messagebox.showerror("Caps Lock", str(e), parent=self)
 
     def _ctrl_alt_del(self):
         if self.qmp_port is None or not self.running():
@@ -322,7 +308,6 @@ class FrontPanel(ttk.LabelFrame):
         self.note.config(text=note)
         self.reset_button.state(["!disabled"] if res is not None else ["disabled"])
         self.cad_button.state(["!disabled"] if res is not None else ["disabled"])
-        self.caps_button.state(["!disabled"] if res is not None else ["disabled"])
         can_type = res is not None and not self.typing()
         for b in self.type_buttons:
             b.state(["!disabled"] if can_type else ["disabled"])
