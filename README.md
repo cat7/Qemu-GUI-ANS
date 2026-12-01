@@ -125,7 +125,8 @@ always counts from 1904. Its settings:
   Caps Lock at start": once QEMU answers, the program holds Caps Lock for 25
   seconds (`send-key` with `hold-time`), which the boot command D11E4's
   NVRAM Fixer writes needs to start Copland. The disk goes on the 53C94 bus,
-  ID 0. Set Open Firmware's `input-device` to `kbd` in the machine's NVRAM.
+  ID 0. Use the NVRAM file the Copland install wrote: it holds that boot
+  command.
 - The main window shows the state, Reset, and a "Hold Caps Lock 25 s"
   button for starting Copland again after a reset.
 
